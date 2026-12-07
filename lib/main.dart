@@ -1,9 +1,9 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'engine/scientific_math_engine.dart';
-import 'services/gemini_ai_service.dart';
-
-const String _envGeminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
+import 'services/chatgpt_ai_service.dart';
 
 void main() {
   runApp(const AiScientificCalculatorApp());
@@ -69,8 +69,12 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
   final ScientificMathEngine _engine = ScientificMathEngine();
   final TextEditingController _aiPromptController = TextEditingController();
   final ScrollController _aiScrollController = ScrollController();
+  final ImagePicker _imagePicker = ImagePicker();
 
-  String _apiKey = _envGeminiApiKey;
+  String _apiKey = '';
+  Uint8List? _pendingImageBytes;
+  String? _pendingImageName;
+  String? _pendingImageMimeType;
   String _expression = '';
   String _result = '0';
   String _livePreview = '';
@@ -241,8 +245,13 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
   }
 
   Future<void> _sendAiPrompt([String? presetPrompt]) async {
-    final prompt = (presetPrompt ?? _aiPromptController.text).trim();
-    if (prompt.isEmpty || _aiLoading) return;
+    final typedPrompt = (presetPrompt ?? _aiPromptController.text).trim();
+    final imageBytes = _pendingImageBytes;
+    if ((typedPrompt.isEmpty && imageBytes == null) || _aiLoading) return;
+
+    final prompt = typedPrompt.isEmpty
+        ? 'Please read the attached question, solve it, and explain the answer step by step.'
+        : typedPrompt;
 
     if (presetPrompt == null) {
       _aiPromptController.clear();
@@ -251,43 +260,85 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     setState(() {
       _showAiPanel = true;
       _aiLoading = true;
-      _aiMessages.add(_AiChatMessage(isUser: true, text: prompt));
+      _aiMessages.add(_AiChatMessage(
+        isUser: true,
+        text: imageBytes == null
+            ? prompt
+            : '$prompt\\n[Attached image: ${_pendingImageName ?? 'question image'}]',
+      ));
     });
     _scrollAiToBottom();
 
     try {
-      final ai = GeminiAiService(apiKey: _apiKey);
+      final ai = ChatGptAiService(apiKey: _apiKey);
       final response = await ai.solveOrExplain(
         prompt: prompt,
         currentExpression: _expression,
         currentResult: _result,
         angleUnit: _angleUnit,
+        imageBytes: imageBytes,
+        imageMimeType: _pendingImageMimeType ?? 'image/jpeg',
       );
 
+      if (!mounted) return;
       setState(() {
-        _aiMessages.add(
-          _AiChatMessage(
-            isUser: false,
-            text: response.summary,
-            structured: response,
-          ),
-        );
+        _aiMessages.add(_AiChatMessage(
+          isUser: false,
+          text: response.summary,
+          structured: response,
+        ));
+        if (imageBytes != null) {
+          _pendingImageBytes = null;
+          _pendingImageName = null;
+          _pendingImageMimeType = null;
+        }
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _aiMessages.add(
-          _AiChatMessage(
-            isUser: false,
-            text: e.toString(),
-            isError: true,
-          ),
-        );
+        _aiMessages.add(_AiChatMessage(
+          isUser: false,
+          text: e.toString(),
+          isError: true,
+        ));
       });
     } finally {
       if (mounted) {
         setState(() => _aiLoading = false);
         _scrollAiToBottom();
       }
+    }
+  }
+
+  Future<void> _pickQuestionImage(ImageSource source) async {
+    try {
+      final file = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 88,
+        maxWidth: 2400,
+      );
+      if (file == null) return;
+
+      final bytes = await file.readAsBytes();
+      final extension = file.name.toLowerCase().split('.').last;
+      final mimeType = extension == 'png'
+          ? 'image/png'
+          : extension == 'webp'
+              ? 'image/webp'
+              : 'image/jpeg';
+
+      if (!mounted) return;
+      setState(() {
+        _pendingImageBytes = bytes;
+        _pendingImageName = file.name;
+        _pendingImageMimeType = mimeType;
+        _showAiPanel = true;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open image: $e')),
+      );
     }
   }
 
@@ -316,13 +367,13 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     final updated = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Gemini API Key'),
+        title: const Text('OpenAI API Key'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Enter your Google AI Studio API key (uses gemini-4-hydrogen).',
+              'Enter an OpenAI API key for this session. The key is not bundled in the APK or saved permanently. API usage may incur charges.',
               style: TextStyle(fontSize: 13, color: Colors.white70),
             ),
             const SizedBox(height: 12),
@@ -331,8 +382,8 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
               obscureText: true,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
-                hintText: 'AIza...',
-                labelText: 'API Key',
+                hintText: 'sk-...',
+                labelText: 'OpenAI API Key',
               ),
             ),
           ],
@@ -342,9 +393,13 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
           ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, ''),
+            child: const Text('Clear'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Save'),
+            child: const Text('Use key'),
           ),
         ],
       ),
@@ -353,6 +408,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     if (updated != null) {
       setState(() => _apiKey = updated);
     }
+    controller.dispose();
   }
 
   void _showHistorySheet() {
@@ -459,7 +515,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             icon: const Icon(Icons.history),
           ),
           IconButton(
-            tooltip: 'Gemini API Key',
+            tooltip: 'OpenAI API Key',
             onPressed: _showApiKeyDialog,
             icon: Icon(
               Icons.key,
@@ -723,8 +779,8 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                     padding: const EdgeInsets.all(24),
                     child: Text(
                       _apiKey.trim().isEmpty
-                          ? 'Tap the key icon above to enter your Gemini API key, then ask any math, physics, finance, or engineering problem.'
-                          : 'Ask any word problem, formula conversion, or step-by-step math question. AI-generated formulas can be loaded directly into the calculator.',
+                          ? 'Tap the key icon above to enter an OpenAI API key. You can type a question or attach a photo of a worksheet for step-by-step help.'
+                          : 'Ask a question or attach a photo of a printed or handwritten problem. AI-generated formulas can be loaded directly into the calculator.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.white60, height: 1.4),
                     ),
@@ -745,17 +801,72 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: LinearProgressIndicator(minHeight: 2),
           ),
+        if (_pendingImageBytes != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF171C28),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white12),
+              ),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.memory(
+                      _pendingImageBytes!,
+                      width: 52,
+                      height: 52,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _pendingImageName ?? 'Question image attached',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove image',
+                    onPressed: _aiLoading
+                        ? null
+                        : () => setState(() {
+                              _pendingImageBytes = null;
+                              _pendingImageName = null;
+                              _pendingImageMimeType = null;
+                            }),
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                ],
+              ),
+            ),
+          ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+          padding: const EdgeInsets.fromLTRB(8, 6, 12, 12),
           child: Row(
             children: [
+              IconButton(
+                tooltip: 'Choose question image',
+                onPressed: _aiLoading ? null : () => _pickQuestionImage(ImageSource.gallery),
+                icon: const Icon(Icons.image_outlined, color: Color(0xFF93C5FD)),
+              ),
+              IconButton(
+                tooltip: 'Take a photo',
+                onPressed: _aiLoading ? null : () => _pickQuestionImage(ImageSource.camera),
+                icon: const Icon(Icons.camera_alt_outlined, color: Color(0xFF93C5FD)),
+              ),
               Expanded(
                 child: TextField(
                   controller: _aiPromptController,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _sendAiPrompt(),
                   decoration: InputDecoration(
-                    hintText: 'Ask AI (e.g. "pH of 0.0025 M HCl")...',
+                    hintText: 'Ask a question or attach a photo...',
                     filled: true,
                     fillColor: const Color(0xFF171C28),
                     contentPadding: const EdgeInsets.symmetric(
@@ -769,7 +880,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               IconButton.filled(
                 onPressed: _aiLoading ? null : () => _sendAiPrompt(),
                 icon: const Icon(Icons.send_rounded),
