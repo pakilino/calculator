@@ -18,6 +18,10 @@ jobs:
           cache: true
       - name: Generate Android platform project
         run: flutter create --platforms=android --project-name scivision_ai --org com.edtechsolutions .
+      - name: Generate branded calculator launcher icon
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 .github/scripts/generate_launcher_icon.py
       - name: Declare Android permissions
         run: |
           python3 - <<'PY'
@@ -35,6 +39,8 @@ jobs:
           PY
       - name: Install dependencies
         run: flutter pub get
+      - name: Generate Android launcher icons
+        run: dart run flutter_launcher_icons
       - name: Build release APK
         run: flutter build apk --release
       - name: Upload APK
