@@ -1,29 +1,31 @@
 # SciVision AI
 
-SciVision AI replaces the previous basic calculator app in this repository. The Android app packages the supplied single-file web application inside a Flutter WebView.
+SciVision AI is a Flutter scientific calculator with an OpenAI-powered learning assistant.
 
-## Included features
+## Features
 
 - Scientific calculator with DEG/RAD/GRAD modes, memory, keyboard input, and calculation history.
-- Equation solver with worked steps for supported linear, quadratic, and numerical equations.
-- Math image upload, drag-and-drop/paste, handwriting pad, sample equations, and OCR through Tesseract.js.
-- Gemini AI question answering for typed questions and scanned images across maths, science, and other learning subjects. A user-supplied API key is stored locally on the device; it is not bundled in the APK.
-- Interactive function plotter and scientific constants library.
+- Scientific functions, constants, and a local expression engine.
+- ChatGPT-powered step-by-step help for mathematics, physics, chemistry, and other school subjects.
+- Attach a photo from the gallery or take a picture of a worksheet/question; the AI can read the image and explain the solution.
+- AI-generated numerical expressions can be loaded into the calculator for local evaluation.
 
-## Notes
+## OpenAI setup and key safety
 
-- An internet connection is needed to load Tesseract.js from its CDN and to use the optional Gemini service.
-- Image upload, handwriting input, sample equations, calculator, graph plotter, and constants are packaged with the app.
-- The HTML source uses browser camera access, which requires a secure browser context and camera permission handling. Camera capture may not be available in the packaged local-WebView build; use image upload or the drawing pad if the camera cannot start.
-- Gemini is optional. No API key is bundled in the app.
+1. Open SciVision AI and tap the key icon.
+2. Enter an OpenAI API key supplied by the app owner or an authorized adult responsible for the project.
+3. The key is held in app memory for the current session only. It is not embedded in the APK or saved permanently.
+4. OpenAI API usage may incur charges. The API key owner should set appropriate usage limits and monitor usage.
+
+This build uses the OpenAI Responses API and the `gpt-4.1-mini` model for text and image question solving. The app sends requests directly to OpenAI using the key entered on that device. This is a bring-your-own-key setup, not a shared-key service. For a public multi-user release, move the API call behind an authenticated backend and keep the shared key only on the server.
 
 ## Build the Android APK in GitHub
 
-1. Open the [Actions tab](https://github.com/pakilino/calculator/actions).
-2. Select **Build Android APK** and choose **Run workflow**.
+1. Open the [GitHub Actions page](https://github.com/pakilino/calculator/actions).
+2. Select **Build SciVision AI Android APK** and choose **Run workflow**, or let a push to `main` trigger the workflow.
 3. When the run completes successfully, open it and download the `scivision-ai-release-apk` artifact.
 
-The workflow generates the Android platform project, installs Flutter dependencies, builds a release APK, and uploads it. Android Studio is not required on your computer.
+The workflow generates the Android platform project, installs Flutter dependencies, builds a release APK, and uploads it.
 
 ## Build locally
 
@@ -36,7 +38,3 @@ flutter build apk --release
 ```
 
 The APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
-
-## AI setup
-
-Choose **Gemini Vision AI** in the AI Scan & Solve tab, enter a Gemini API key obtained from Google AI Studio, and save it on the device. The general question solver and AI image solver use that key. The built-in local mode provides OCR and the supported local maths solver; it does not answer arbitrary school-subject questions offline.
