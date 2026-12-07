@@ -10,12 +10,14 @@ class AiMathResponse {
   final String? executableExpression;
   final List<String> steps;
   final String? answerNote;
+  final String? modelUsed;
 
   const AiMathResponse({
     required this.summary,
     this.executableExpression,
     this.steps = const [],
     this.answerNote,
+    this.modelUsed,
   });
 
   factory AiMathResponse.fromJson(Map<String, dynamic> json) {
@@ -32,6 +34,7 @@ class AiMathResponse {
               ? const []
               : [rawSteps.toString()],
       answerNote: json['answer_note']?.toString(),
+      modelUsed: json['model_used']?.toString(),
     );
   }
 }
@@ -39,7 +42,7 @@ class AiMathResponse {
 class GeminiAiService {
   // The proxy URL is public; the Gemini API key is stored only on the server.
   static const String _endpoint =
-      'https://calculator-gemini-proxy-twesigomweedson-9232.vercel.app/api/gemini';
+      'https://calculator-gemini-proxy.vercel.app/api/gemini';
 
   const GeminiAiService();
 
@@ -48,6 +51,7 @@ class GeminiAiService {
     required String currentExpression,
     required String currentResult,
     required AngleUnit angleUnit,
+    String modelMode = 'auto',
     Uint8List? imageBytes,
     String imageMimeType = 'image/jpeg',
   }) async {
@@ -60,6 +64,7 @@ class GeminiAiService {
             'currentExpression': currentExpression,
             'currentResult': currentResult,
             'angleUnit': angleUnit.name,
+            'aiModel': modelMode,
             if (imageBytes != null) 'imageBase64': base64Encode(imageBytes),
             if (imageBytes != null) 'imageMimeType': imageMimeType,
           }),
