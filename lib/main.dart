@@ -373,7 +373,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Enter a Gemini API key for this session. The key is not bundled in the APK or saved permanently. API usage may incur charges.',
+              'Enter a Gemini API key for this session. The key is not bundled in the APK or saved permanently. Free-tier limits apply, and Google may use free-tier content to improve its products. Avoid sending private information.',
               style: TextStyle(fontSize: 13, color: Colors.white70),
             ),
             const SizedBox(height: 12),
