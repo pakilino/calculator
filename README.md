@@ -15,9 +15,9 @@ SciVision AI is a Flutter scientific calculator with a Gemini-powered learning a
 1. The app asks for a Gemini API key when the AI feature is first used.
 2. Enter a key supplied and managed by the project owner or an authorized adult responsible for the app.
 3. The key is held in app memory for the current session only. It is not embedded in the APK or saved permanently.
-4. Gemini API access has free-tier limits and may be subject to usage restrictions or charges depending on the account, model, and current Google terms. The key owner should monitor usage.
+4. Google lists a free tier for Gemini 3.5 Flash-Lite, subject to project eligibility and rate limits. Quotas and pricing can change, so the key owner should monitor usage. On the free tier, Google may use submitted content to improve its products; do not send private or sensitive information.
 
-This build uses Google's Gemini Developer API with the `gemini-2.5-flash` model for text and image question solving. Requests are sent directly from the app using the session key. This is a bring-your-own-key setup, not a shared-key service. For a public multi-user release, move the API call behind an authenticated backend and keep any shared key only on the server.
+This build uses Google's Gemini Developer API with the `gemini-3.5-flash-lite` model for text and image question solving. Requests are sent directly from the app using the session key. This is a bring-your-own-key setup, not a shared-key service. For a public multi-user release, move the API call behind an authenticated backend and keep any shared key only on the server.
 
 ## Build the Android APK in GitHub
 
