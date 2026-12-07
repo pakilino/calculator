@@ -7,7 +7,7 @@ SciVision AI replaces the previous basic calculator app in this repository. The 
 - Scientific calculator with DEG/RAD/GRAD modes, memory, keyboard input, and calculation history.
 - Equation solver with worked steps for supported linear, quadratic, and numerical equations.
 - Math image upload, drag-and-drop/paste, handwriting pad, sample equations, and OCR through Tesseract.js.
-- Optional Gemini Vision API integration. The API key is saved in the app's local WebView storage on the device.
+- Gemini AI question answering for typed questions and scanned images across maths, science, and other learning subjects. A user-supplied API key is stored locally on the device; it is not bundled in the APK.
 - Interactive function plotter and scientific constants library.
 
 ## Notes
@@ -36,3 +36,7 @@ flutter build apk --release
 ```
 
 The APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
+
+## AI setup
+
+Choose **Gemini Vision AI** in the AI Scan & Solve tab, enter a Gemini API key obtained from Google AI Studio, and save it on the device. The general question solver and AI image solver use that key. The built-in local mode provides OCR and the supported local maths solver; it does not answer arbitrary school-subject questions offline.
