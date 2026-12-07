@@ -12,12 +12,21 @@ SciVision AI is a Flutter scientific calculator with a Gemini-powered learning a
 
 ## Gemini setup and key safety
 
-1. The app asks for a Gemini API key when the AI feature is first used.
-2. Enter a key supplied and managed by the project owner or an authorized adult responsible for the app.
-3. The key is held in app memory for the current session only. It is not embedded in the APK or saved permanently.
-4. Google lists a free tier for Gemini 3.5 Flash-Lite, subject to project eligibility and rate limits. Quotas and pricing can change, so the key owner should monitor usage. On the free tier, Google may use submitted content to improve its products; do not send private or sensitive information.
+The Flutter app does not contain a Gemini API key and does not ask users to enter one. AI requests go to a server-side Vercel Function, which reads the private `GEMINI_API_KEY` environment variable and calls Google's Gemini Developer API.
 
-This build uses Google's Gemini Developer API with the `gemini-3.5-flash-lite` model for text and image question solving. Requests are sent directly from the app using the session key. This is a bring-your-own-key setup, not a shared-key service. For a public multi-user release, move the API call behind an authenticated backend and keep any shared key only on the server.
+### Server configuration
+
+1. Open the Vercel project named `calculator-gemini-proxy`.
+2. In **Settings → Environment Variables**, add `GEMINI_API_KEY` as a **Sensitive** variable for Production (and Preview if used).
+3. Have the project owner or an authorized adult manage the key and monitor the Google AI usage limits.
+4. Redeploy the Vercel project after adding or changing the secret.
+
+Never put the Gemini key in Flutter source, GitHub files, APK build arguments, or a public issue. The server proxy includes basic request-size checks and best-effort per-instance rate limiting; before a wide public release, add durable rate limiting and abuse monitoring. A public proxy protects the key from APK extraction, but does not by itself prevent someone from sending requests to the public endpoint.
+
+The backend is in `api/gemini.js`; its Vercel deployment is separate from the Flutter Android build. The current proxy deployment is:
+https://calculator-gemini-proxy-twesigomweedson-9232.vercel.app
+
+This build uses the `gemini-3.5-flash-lite` model for text and image question solving. Google model availability, quotas, and pricing can change. On eligible free tiers, submitted content may be used to improve Google's products; do not send private or sensitive information.
 
 ## Build the Android APK in GitHub
 
