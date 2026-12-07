@@ -1,4 +1,5 @@
-const MODEL = 'gemini-3.8-flash';
+const MODEL_AUTO = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const ALLOWED_MODELS = new Set([...MODEL_AUTO, 'gemini-3.8-flash']);
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 15;
 const MAX_IMAGE_BASE64_CHARS = 3_500_000;
@@ -48,6 +49,10 @@ module.exports = async function handler(req, res) {
   const imageMimeType = ['image/jpeg', 'image/png', 'image/webp'].includes(body.imageMimeType)
     ? body.imageMimeType
     : 'image/jpeg';
+  const requestedModel = typeof body.aiModel === 'string' ? body.aiModel : 'auto';
+  const modelMode = requestedModel === 'auto' ? 'auto'
+    : ALLOWED_MODELS.has(requestedModel) ? requestedModel : 'auto';
+  const modelsToTry = modelMode === 'auto' ? MODEL_AUTO : [modelMode];
 
   if (!prompt && !imageBase64) return sendError(res, 400, 'Enter a question or attach an image.');
   if (prompt.length > 10000) return sendError(res, 413, 'The question is too long.');
@@ -97,61 +102,77 @@ Student request: ${prompt}
   }
 
   try {
-    let upstream;
+    let upstream = null;
     let result = {};
+    let selectedModel = null;
+    let lastStatus = 0;
 
-    // Gemini can return temporary 503 overload responses. Retry those,
-    // plus transient server errors, with bounded exponential backoff.
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      upstream = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-          },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts }],
-            generationConfig: {
-              responseMimeType: 'application/json',
-              maxOutputTokens: 1800
-            }
-          })
+    // Auto prefers Gemini 3.8, then switches to 3.5 Flash-Lite immediately
+    // when Google reports overload/rate limiting. Other transient failures
+    // receive a short bounded retry before trying the next eligible model.
+    for (const model of modelsToTry) {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        upstream = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey
+            },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts }],
+              generationConfig: {
+                responseMimeType: 'application/json',
+                maxOutputTokens: 1800
+              }
+            })
+          }
+        );
+
+        result = await upstream.json().catch(() => ({}));
+        if (upstream.ok) {
+          selectedModel = model;
+          break;
         }
-      );
 
-      result = await upstream.json().catch(() => ({}));
-      if (upstream.ok) break;
+        lastStatus = upstream.status;
+        const retryable = [429, 500, 502, 503, 504].includes(upstream.status);
+        if (!retryable) break;
 
-      const retryable = [429, 500, 502, 503, 504].includes(upstream.status);
-      if (!retryable || attempt === 4) {
-        const providerMessage = typeof result.error?.message === 'string'
-          ? result.error.message.slice(0, 300)
-          : 'No provider error message was supplied.';
-        console.error('Gemini upstream request failed:', {
-          status: upstream.status,
-          statusText: upstream.statusText,
-          providerMessage,
-          requestId: upstream.headers.get('x-request-id') || upstream.headers.get('x-goog-request-id') || null
-        });
-        return sendError(res, 502, upstream.status === 503
-          ? 'Gemini 3.8 is temporarily busy. Please wait a little and try again.'
-          : 'The AI provider is temporarily unavailable. Please try again shortly.');
+        // A 429/503 is a clear signal to move to the next model in Auto mode.
+        if (modelMode === 'auto' && [429, 503].includes(upstream.status)) break;
+        if (attempt === 2) break;
+
+        const retryAfterHeader = upstream.headers.get('retry-after');
+        const retryAfterSeconds = Number(retryAfterHeader);
+        const retryAfterDate = retryAfterHeader && Number.isNaN(retryAfterSeconds)
+          ? Date.parse(retryAfterHeader)
+          : NaN;
+        const retryAfterMs = Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+          ? retryAfterSeconds * 1000
+          : Number.isFinite(retryAfterDate)
+            ? Math.max(0, retryAfterDate - Date.now())
+            : 0;
+        const backoffMs = 1200 * (2 ** attempt);
+        await wait(Math.min(Math.max(retryAfterMs, backoffMs), 6000));
       }
+      if (selectedModel) break;
+    }
 
-      const retryAfterHeader = upstream.headers.get('retry-after');
-      const retryAfterSeconds = Number(retryAfterHeader);
-      const retryAfterDate = retryAfterHeader && Number.isNaN(retryAfterSeconds)
-        ? Date.parse(retryAfterHeader)
-        : NaN;
-      const retryAfterMs = Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
-        ? retryAfterSeconds * 1000
-        : Number.isFinite(retryAfterDate)
-          ? Math.max(0, retryAfterDate - Date.now())
-          : 0;
-      const backoffMs = 1500 * (2 ** attempt);
-      await wait(Math.min(Math.max(retryAfterMs, backoffMs), 15000));
+    if (!selectedModel) {
+      const providerMessage = typeof result.error?.message === 'string'
+        ? result.error.message.slice(0, 300)
+        : 'No provider error message was supplied.';
+      console.error('Gemini models unavailable:', {
+        mode: modelMode,
+        triedModels: modelsToTry,
+        status: lastStatus,
+        providerMessage
+      });
+      return sendError(res, 502, lastStatus === 503 || lastStatus === 429
+        ? 'Gemini is busy right now. Auto mode tried the available free models; please try again shortly.'
+        : 'The AI provider is temporarily unavailable. Please try again shortly.');
     }
 
     const output = result.candidates?.[0]?.content?.parts
@@ -174,7 +195,8 @@ Student request: ${prompt}
       executable_expression: typeof parsed.executable_expression === 'string'
         ? parsed.executable_expression : null,
       steps: Array.isArray(parsed.steps) ? parsed.steps.map(String) : [],
-      answer_note: typeof parsed.answer_note === 'string' ? parsed.answer_note : null
+      answer_note: typeof parsed.answer_note === 'string' ? parsed.answer_note : null,
+      model_used: selectedModel
     });
   } catch (error) {
     console.error('Gemini proxy error:', error?.message || 'Unknown error');
