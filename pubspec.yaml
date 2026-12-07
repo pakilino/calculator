@@ -1,6 +1,6 @@
 # pubspec.yaml
 name: ai_scientific_calculator
-description: Scientific calculator with OpenAI-powered question solving and image scanning.
+description: Scientific calculator with Gemini-powered question solving and image scanning.
 publish_to: 'none'
 version: 1.0.0+1
 
