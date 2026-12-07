@@ -755,12 +755,18 @@
             <div class="form-row">
               <input type="password" id="geminiApiKey" class="text-input" placeholder="Paste Gemini API Key..." />
               <select id="geminiModel" class="select-input">
-                <option value="gemini-3.8-flash">gemini-3.8-flash (Recommended)</option>
-                <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
-                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fast)</option>
+                <option value="gemini-2.5-flash">gemini-2.5-flash (Recommended)</option>
               </select>
               <button class="mini-btn" id="saveApiKeyBtn">Save</button>
             </div>
+          </div>
+
+          <!-- General academic question solver -->
+          <div class="api-box visible" style="display:block; margin-bottom:14px;">
+            <strong style="font-size:0.9rem;">Ask SciVision AI</strong>
+            <p class="muted" style="margin:5px 0 8px;">Type a maths, science, or other school question. For AI explanations, select Gemini Vision AI and add your Gemini API key above.</p>
+            <textarea id="typedQuestionInput" class="text-input" rows="4" style="width:100%; min-height:96px; resize:vertical;" placeholder="Type your question here..."></textarea>
+            <button class="primary-btn" id="solveTypedQuestionBtn" style="margin-top:8px;">✨ Solve My Question</button>
           </div>
 
           <!-- Input Sources -->
@@ -1927,12 +1933,12 @@
       const dataUrl = previewCanvas.toDataURL('image/png');
       const base64 = dataUrl.split(',')[1];
 
-      const prompt = `You are a scientific math scanner. Inspect this image, transcribe the math equation/expression/problem, and solve it accurately.
+      const prompt = `You are SciVision AI, a careful educational assistant. Read the entire image. It may contain a maths problem, a science question, or another school/learning question. Transcribe the question faithfully, solve or answer it, and explain the reasoning in clear numbered steps appropriate for a student. For maths, show calculations and units where relevant. If part of the image is unreadable, state what needs clarification rather than guessing. Do not invent missing information.
 Return ONLY valid JSON with these exact keys:
 {
-  "expression": "clean calculator-compatible expression or equation (use sqrt(), ^, sin(), pi, etc.)",
-  "result": "concise final answer",
-  "steps": ["step 1", "step 2", "step 3"]
+  "expression": "the full transcribed question or equation",
+  "result": "the final answer",
+  "steps": ["clear explanation step 1", "clear explanation step 2"]
 }`;
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -2027,6 +2033,53 @@ Return ONLY valid JSON with these exact keys:
         setTimeout(() => { prog.style.display = 'none'; fill.style.width = '0%'; }, 800);
       }
     }
+
+
+    async function runGeminiText(apiKey, model, question) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const prompt = `You are SciVision AI, a careful educational assistant. Answer the student's question accurately and explain the reasoning step by step at an appropriate learning level. Handle mathematics, science, language, history, geography, and other school subjects. For calculations, show the working and units. If the question is ambiguous or lacks information, say what is needed instead of inventing facts. Return ONLY valid JSON with keys "expression" (repeat the question briefly), "result" (final answer), and "steps" (array of explanatory steps). Student question: ${question}`;
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } })
+      });
+      if (!resp.ok) {
+        const errText = await resp.text();
+        throw new Error(`Gemini API error (${resp.status}): ${errText.slice(0, 180)}`);
+      }
+      const data = await resp.json();
+      const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const parsed = JSON.parse(rawText);
+      return {
+        expression: parsed.expression || question,
+        result: parsed.result || '—',
+        steps: Array.isArray(parsed.steps) ? parsed.steps : [String(parsed.steps || '')]
+      };
+    }
+
+    document.getElementById('solveTypedQuestionBtn').addEventListener('click', async () => {
+      const question = document.getElementById('typedQuestionInput').value.trim();
+      const btn = document.getElementById('solveTypedQuestionBtn');
+      const status = document.getElementById('scanStatus');
+      if (!question) { alert('Please type a question first.'); return; }
+      if (state.engine !== 'gemini') {
+        alert('Select Gemini Vision AI and enter your Gemini API key to solve general subject questions. Built-in Local AI supports OCR and supported maths problems.');
+        return;
+      }
+      const key = geminiKeyInput.value.trim();
+      if (!key) { alert('Enter and save your Gemini API key in the settings above first.'); return; }
+      btn.disabled = true;
+      status.textContent = 'SciVision AI is solving your question...';
+      try {
+        const answer = await runGeminiText(key, geminiModelSelect.value, question);
+        displayScanSolution(answer.expression, answer.result, answer.steps);
+        status.textContent = 'Question answered by SciVision AI ✓';
+      } catch (err) {
+        status.textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
 
     document.getElementById('runScanBtn').addEventListener('click', runAIScan);
 
