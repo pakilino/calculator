@@ -373,7 +373,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Enter an Gemini API key for this session. The key is not bundled in the APK or saved permanently. API usage may incur charges.',
+              'Enter a Gemini API key for this session. The key is not bundled in the APK or saved permanently. API usage may incur charges.',
               style: TextStyle(fontSize: 13, color: Colors.white70),
             ),
             const SizedBox(height: 12),
@@ -779,7 +779,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                     padding: const EdgeInsets.all(24),
                     child: Text(
                       _apiKey.trim().isEmpty
-                          ? 'Tap the key icon above to enter an OpenAI API key. You can type a question or attach a photo of a worksheet for step-by-step help.'
+                          ? 'Tap the key icon above to enter a Gemini API key. You can type a question or attach a photo of a worksheet for step-by-step help.'
                           : 'Ask a question or attach a photo of a printed or handwritten problem. AI-generated formulas can be loaded directly into the calculator.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.white60, height: 1.4),
