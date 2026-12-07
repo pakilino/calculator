@@ -84,6 +84,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
   bool _hyperbolicMode = false;
   bool _showAiPanel = false;
   bool _aiLoading = false;
+  String _aiModelMode = 'auto';
 
   double _ans = 0.0;
   double _memory = 0.0;
@@ -275,6 +276,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         currentExpression: _expression,
         currentResult: _result,
         angleUnit: _angleUnit,
+        modelMode: _aiModelMode,
         imageBytes: imageBytes,
         imageMimeType: _pendingImageMimeType ?? 'image/jpeg',
       );
@@ -695,6 +697,32 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
   Widget _buildAiPanel() {
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+          child: Row(
+            children: [
+              const Icon(Icons.auto_awesome, size: 18, color: Color(0xFF93C5FD)),
+              const SizedBox(width: 8),
+              const Text('AI model', style: TextStyle(color: Colors.white70)),
+              const Spacer(),
+              DropdownButton<String>(
+                value: _aiModelMode,
+                dropdownColor: const Color(0xFF171C28),
+                underline: const SizedBox.shrink(),
+                items: const [
+                  DropdownMenuItem(value: 'auto', child: Text('Auto')),
+                  DropdownMenuItem(value: 'gemini-3.8-flash', child: Text('Gemini 3.8')),
+                  DropdownMenuItem(value: 'gemini-3.5-flash-lite', child: Text('Gemini 3.5')),
+                ],
+                onChanged: _aiLoading
+                    ? null
+                    : (value) {
+                        if (value != null) setState(() => _aiModelMode = value);
+                      },
+              ),
+            ],
+          ),
+        ),
         // Quick Action Chips
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
