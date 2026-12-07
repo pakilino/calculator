@@ -102,7 +102,7 @@ Student request: ${prompt}
 
     // Gemini can return temporary 503 overload responses. Retry those,
     // plus transient server errors, with bounded exponential backoff.
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
       upstream = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
         {
@@ -125,16 +125,33 @@ Student request: ${prompt}
       if (upstream.ok) break;
 
       const retryable = [429, 500, 502, 503, 504].includes(upstream.status);
-      if (!retryable || attempt === 2) {
-        console.error('Gemini upstream request failed:', upstream.status);
-        return sendError(res, 502, 'The AI provider is temporarily unavailable. Please try again shortly.');
+      if (!retryable || attempt === 3) {
+        const providerMessage = typeof result.error?.message === 'string'
+          ? result.error.message.slice(0, 300)
+          : 'No provider error message was supplied.';
+        console.error('Gemini upstream request failed:', {
+          status: upstream.status,
+          statusText: upstream.statusText,
+          providerMessage,
+          requestId: upstream.headers.get('x-request-id') || upstream.headers.get('x-goog-request-id') || null
+        });
+        return sendError(res, 502, upstream.status === 503
+          ? 'Gemini 3.8 is temporarily busy. Please wait a little and try again.'
+          : 'The AI provider is temporarily unavailable. Please try again shortly.');
       }
 
-      const retryAfter = Number(upstream.headers.get('retry-after'));
-      const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
-        ? Math.min(retryAfter * 1000, 3000)
-        : 700 * (2 ** attempt);
-      await wait(delayMs);
+      const retryAfterHeader = upstream.headers.get('retry-after');
+      const retryAfterSeconds = Number(retryAfterHeader);
+      const retryAfterDate = retryAfterHeader && Number.isNaN(retryAfterSeconds)
+        ? Date.parse(retryAfterHeader)
+        : NaN;
+      const retryAfterMs = Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+        ? retryAfterSeconds * 1000
+        : Number.isFinite(retryAfterDate)
+          ? Math.max(0, retryAfterDate - Date.now())
+          : 0;
+      const backoffMs = 1000 * (2 ** attempt);
+      await wait(Math.min(Math.max(retryAfterMs, backoffMs), 12000));
     }
 
     const output = result.candidates?.[0]?.content?.parts
