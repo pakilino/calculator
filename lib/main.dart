@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'engine/scientific_math_engine.dart';
 import 'services/gemini_ai_service.dart';
+import 'screens/graph_plot_screen.dart';
 
 void main() {
   runApp(const AiScientificCalculatorApp());
@@ -461,6 +462,13 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Graph plotter',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const GraphPlotScreen()),
+            ),
+            icon: const Icon(Icons.show_chart),
+          ),
           IconButton(
             tooltip: 'History',
             onPressed: _showHistorySheet,
