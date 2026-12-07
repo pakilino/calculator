@@ -8,6 +8,8 @@ function sendError(res, status, message) {
   return res.status(status).json({ error: message });
 }
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
@@ -95,28 +97,44 @@ Student request: ${prompt}
   }
 
   try {
-    const upstream = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey
-        },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            maxOutputTokens: 1800
-          }
-        })
-      }
-    );
+    let upstream;
+    let result = {};
 
-    const result = await upstream.json().catch(() => ({}));
-    if (!upstream.ok) {
-      console.error('Gemini upstream request failed:', upstream.status);
-      return sendError(res, 502, 'The AI provider could not complete the request. Please try again.');
+    // Gemini can return temporary 503 overload responses. Retry those,
+    // plus transient server errors, with bounded exponential backoff.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      upstream = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              maxOutputTokens: 1800
+            }
+          })
+        }
+      );
+
+      result = await upstream.json().catch(() => ({}));
+      if (upstream.ok) break;
+
+      const retryable = [429, 500, 502, 503, 504].includes(upstream.status);
+      if (!retryable || attempt === 2) {
+        console.error('Gemini upstream request failed:', upstream.status);
+        return sendError(res, 502, 'The AI provider is temporarily unavailable. Please try again shortly.');
+      }
+
+      const retryAfter = Number(upstream.headers.get('retry-after'));
+      const delayMs = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(retryAfter * 1000, 3000)
+        : 700 * (2 ** attempt);
+      await wait(delayMs);
     }
 
     const output = result.candidates?.[0]?.content?.parts
