@@ -39,7 +39,7 @@ class AiMathResponse {
 class GeminiAiService {
   // The proxy URL is public; the Gemini API key is stored only on the server.
   static const String _endpoint =
-      'https://calculator-gemini-proxy.vercel.app/api/gemini';
+      'https://calculator-gemini-proxy-twesigomweedson-9232.vercel.app/api/gemini';
 
   const GeminiAiService();
 
