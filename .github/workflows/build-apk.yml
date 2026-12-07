@@ -18,15 +18,19 @@ jobs:
           cache: true
       - name: Generate Android platform project
         run: flutter create --platforms=android --project-name scivision_ai --org com.edtechsolutions .
-      - name: Declare Android camera permission
+      - name: Declare Android permissions
         run: |
           python3 - <<'PY'
           from pathlib import Path
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           content = manifest.read_text()
-          permission = '    <uses-permission android:name="android.permission.CAMERA" />\\n'
-          if "android.permission.CAMERA" not in content:
-              content = content.replace("<application", permission + "    <application", 1)
+          permissions = [
+              '    <uses-permission android:name="android.permission.INTERNET" />',
+              '    <uses-permission android:name="android.permission.CAMERA" />',
+          ]
+          missing = [permission for permission in permissions if permission.split('"')[1] not in content]
+          if missing:
+              content = content.replace("<application", "\\n".join(missing) + "\\n    <application", 1)
           manifest.write_text(content)
           PY
       - name: Install dependencies
