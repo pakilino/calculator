@@ -1,6 +1,6 @@
 # pubspec.yaml
 name: ai_scientific_calculator
-description: Comprehensive scientific calculator with Gemini AI assistant.
+description: Scientific calculator with OpenAI-powered question solving and image scanning.
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -11,6 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.2
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:
