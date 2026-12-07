@@ -102,7 +102,7 @@ Student request: ${prompt}
 
     // Gemini can return temporary 503 overload responses. Retry those,
     // plus transient server errors, with bounded exponential backoff.
-    for (let attempt = 0; attempt < 4; attempt += 1) {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
       upstream = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
         {
@@ -125,7 +125,7 @@ Student request: ${prompt}
       if (upstream.ok) break;
 
       const retryable = [429, 500, 502, 503, 504].includes(upstream.status);
-      if (!retryable || attempt === 3) {
+      if (!retryable || attempt === 4) {
         const providerMessage = typeof result.error?.message === 'string'
           ? result.error.message.slice(0, 300)
           : 'No provider error message was supplied.';
@@ -150,8 +150,8 @@ Student request: ${prompt}
         : Number.isFinite(retryAfterDate)
           ? Math.max(0, retryAfterDate - Date.now())
           : 0;
-      const backoffMs = 1000 * (2 ** attempt);
-      await wait(Math.min(Math.max(retryAfterMs, backoffMs), 12000));
+      const backoffMs = 1500 * (2 ** attempt);
+      await wait(Math.min(Math.max(retryAfterMs, backoffMs), 15000));
     }
 
     const output = result.candidates?.[0]?.content?.parts
