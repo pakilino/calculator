@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build SciVision AI Android APK
 
 on:
   workflow_dispatch:
@@ -17,7 +17,7 @@ jobs:
           channel: stable
           cache: true
       - name: Generate Android platform project
-        run: flutter create --platforms=android --project-name calculator_app --org com.example .
+        run: flutter create --platforms=android --project-name scivision_ai --org com.edtechsolutions .
       - name: Install dependencies
         run: flutter pub get
       - name: Build release APK
@@ -25,5 +25,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: calculator-release-apk
+          name: scivision-ai-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
