@@ -1,4 +1,4 @@
-const MODEL = 'gemini-3.5-flash-lite';
+const MODEL = 'gemini-3.8-flash';
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 15;
 const MAX_IMAGE_BASE64_CHARS = 3_500_000;
