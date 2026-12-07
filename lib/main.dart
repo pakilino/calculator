@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'engine/scientific_math_engine.dart';
-import 'services/chatgpt_ai_service.dart';
+import 'services/gemini_ai_service.dart';
 
 void main() {
   runApp(const AiScientificCalculatorApp());
@@ -270,7 +270,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     _scrollAiToBottom();
 
     try {
-      final ai = ChatGptAiService(apiKey: _apiKey);
+      final ai = GeminiAiService(apiKey: _apiKey);
       final response = await ai.solveOrExplain(
         prompt: prompt,
         currentExpression: _expression,
@@ -367,13 +367,13 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     final updated = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('OpenAI API Key'),
+        title: const Text('Gemini API Key'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Enter an OpenAI API key for this session. The key is not bundled in the APK or saved permanently. API usage may incur charges.',
+              'Enter an Gemini API key for this session. The key is not bundled in the APK or saved permanently. API usage may incur charges.',
               style: TextStyle(fontSize: 13, color: Colors.white70),
             ),
             const SizedBox(height: 12),
@@ -382,8 +382,8 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
               obscureText: true,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
-                hintText: 'sk-...',
-                labelText: 'OpenAI API Key',
+                hintText: 'AIza...',
+                labelText: 'Gemini API Key',
               ),
             ),
           ],
@@ -515,7 +515,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             icon: const Icon(Icons.history),
           ),
           IconButton(
-            tooltip: 'OpenAI API Key',
+            tooltip: 'Gemini API Key',
             onPressed: _showApiKeyDialog,
             icon: Icon(
               Icons.key,
