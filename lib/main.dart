@@ -71,7 +71,6 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
   final ScrollController _aiScrollController = ScrollController();
   final ImagePicker _imagePicker = ImagePicker();
 
-  String _apiKey = '';
   Uint8List? _pendingImageBytes;
   String? _pendingImageName;
   String? _pendingImageMimeType;
@@ -270,7 +269,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     _scrollAiToBottom();
 
     try {
-      final ai = GeminiAiService(apiKey: _apiKey);
+      final ai = GeminiAiService();
       final response = await ai.solveOrExplain(
         prompt: prompt,
         currentExpression: _expression,
@@ -314,8 +313,8 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     try {
       final file = await _imagePicker.pickImage(
         source: source,
-        imageQuality: 88,
-        maxWidth: 2400,
+        imageQuality: 75,
+        maxWidth: 1600,
       );
       if (file == null) return;
 
@@ -360,55 +359,6 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
       _showAiPanel = false;
     });
     _evaluate();
-  }
-
-  Future<void> _showApiKeyDialog() async {
-    final controller = TextEditingController(text: _apiKey);
-    final updated = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Gemini API Key'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter a Gemini API key for this session. The key is not bundled in the APK or saved permanently. Free-tier limits apply, and Google may use free-tier content to improve its products. Avoid sending private information.',
-              style: TextStyle(fontSize: 13, color: Colors.white70),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              obscureText: true,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                hintText: 'AIza...',
-                labelText: 'Gemini API Key',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, ''),
-            child: const Text('Clear'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Use key'),
-          ),
-        ],
-      ),
-    );
-
-    if (updated != null) {
-      setState(() => _apiKey = updated);
-    }
-    controller.dispose();
   }
 
   void _showHistorySheet() {
@@ -514,12 +464,11 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             onPressed: _showHistorySheet,
             icon: const Icon(Icons.history),
           ),
-          IconButton(
-            tooltip: 'Gemini API Key',
-            onPressed: _showApiKeyDialog,
-            icon: Icon(
-              Icons.key,
-              color: _apiKey.trim().isEmpty ? Colors.amber : Colors.greenAccent,
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: Tooltip(
+              message: 'AI connected through a protected server',
+              child: Icon(Icons.cloud_done_outlined, color: Colors.greenAccent),
             ),
           ),
           Padding(
@@ -778,9 +727,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      _apiKey.trim().isEmpty
-                          ? 'Tap the key icon above to enter a Gemini API key. You can type a question or attach a photo of a worksheet for step-by-step help.'
-                          : 'Ask a question or attach a photo of a printed or handwritten problem. AI-generated formulas can be loaded directly into the calculator.',
+                      'Ask a question or attach a photo of a printed or handwritten problem. AI-generated formulas can be loaded directly into the calculator.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.white60, height: 1.4),
                     ),
