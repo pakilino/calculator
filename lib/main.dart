@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,10 +50,12 @@ class _SciVisionHomeState extends State<SciVisionHome> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) {
-            if (mounted) setState(() {
-              _loading = true;
-              _error = null;
-            });
+            if (mounted) {
+              setState(() {
+                _loading = true;
+                _error = null;
+              });
+            }
           },
           onPageFinished: (_) {
             if (mounted) setState(() => _loading = false);
@@ -65,16 +69,50 @@ class _SciVisionHomeState extends State<SciVisionHome> {
             }
           },
         ),
-      )
-      ..loadFlutterAsset('assets/scivision-calculator.html');
+      );
+
+    _configureAndroidCameraPermissions();
+    _controller.loadFlutterAsset('assets/scivision-calculator.html');
   }
 
-  Future<bool> _handleBack() async {
-    if (await _controller.canGoBack()) {
-      await _controller.goBack();
-      return false;
-    }
-    return true;
+  Future<void> _configureAndroidCameraPermissions() async {
+    if (_controller.platform is! AndroidWebViewController) return;
+
+    final androidController =
+        _controller.platform as AndroidWebViewController;
+
+    await androidController.setOnPlatformPermissionRequest((request) async {
+      final needsCamera =
+          request.types.contains(WebViewPermissionResourceType.camera);
+      final needsMicrophone =
+          request.types.contains(WebViewPermissionResourceType.microphone);
+
+      // This app only needs camera access for its scanner. If the web page
+      // asks for any unrelated resource, reject the request.
+      if (!needsCamera ||
+          request.types.any((type) =>
+              type != WebViewPermissionResourceType.camera &&
+              type != WebViewPermissionResourceType.microphone)) {
+        await request.deny();
+        return;
+      }
+
+      final cameraStatus = await Permission.camera.request();
+      if (!cameraStatus.isGranted) {
+        await request.deny();
+        return;
+      }
+
+      if (needsMicrophone) {
+        final microphoneStatus = await Permission.microphone.request();
+        if (!microphoneStatus.isGranted) {
+          await request.deny();
+          return;
+        }
+      }
+
+      await request.grant();
+    });
   }
 
   @override
@@ -82,9 +120,11 @@ class _SciVisionHomeState extends State<SciVisionHome> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
-        if (!didPop && await _controller.canGoBack()) {
+        if (didPop) return;
+        if (await _controller.canGoBack()) {
           await _controller.goBack();
-        } else if (!didPop && mounted) {
+        } else if (mounted) {
+          // At the root page, allow the operating system to close the app.
           Navigator.of(context).maybePop();
         }
       },
@@ -95,9 +135,7 @@ class _SciVisionHomeState extends State<SciVisionHome> {
             children: [
               WebViewWidget(controller: _controller),
               if (_loading)
-                const Center(
-                  child: CircularProgressIndicator(),
-                ),
+                const Center(child: CircularProgressIndicator()),
               if (_error != null)
                 Center(
                   child: Padding(
@@ -109,7 +147,10 @@ class _SciVisionHomeState extends State<SciVisionHome> {
                         const SizedBox(height: 12),
                         const Text(
                           'SciVision AI could not load.',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         const SizedBox(height: 8),
                         Text(_error!, textAlign: TextAlign.center),
