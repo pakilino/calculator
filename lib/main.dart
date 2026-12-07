@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,7 +29,117 @@ class AiScientificCalculatorApp extends StatelessWidget {
         ),
         scaffoldBackgroundColor: const Color(0xFF0B0E14),
       ),
-      home: const CalculatorHomePage(),
+      home: const StartupSplashScreen(),
+    );
+  }
+}
+
+class StartupSplashScreen extends StatefulWidget {
+  const StartupSplashScreen({super.key});
+
+  @override
+  State<StartupSplashScreen> createState() => _StartupSplashScreenState();
+}
+
+class _StartupSplashScreenState extends State<StartupSplashScreen> {
+  Timer? _navigationTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _navigationTimer = Timer(const Duration(milliseconds: 2200), () {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => const CalculatorHomePage(),
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _navigationTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0B0E14),
+      body: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF101D3A), Color(0xFF0B0E14), Color(0xFF071A36)],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 116,
+                height: 116,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF162B55),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: const Color(0xFF42BDF5), width: 1.5),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x6642BDF5),
+                      blurRadius: 30,
+                      spreadRadius: 2,
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.calculate_rounded,
+                  size: 72,
+                  color: Color(0xFF8BE9FF),
+                ),
+              ),
+              const SizedBox(height: 28),
+              const Text(
+                'SciVision AI',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'SCIENTIFIC CALCULATOR',
+                style: TextStyle(
+                  color: Color(0xFF8AB8F5),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 2.2,
+                ),
+              ),
+              const SizedBox(height: 48),
+              const Text(
+                'Developed by',
+                style: TextStyle(color: Colors.white60, fontSize: 13),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'EDITEK SOLUTIONS',
+                style: TextStyle(
+                  color: Color(0xFF7DD3FC),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.8,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
