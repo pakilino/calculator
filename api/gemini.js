@@ -107,11 +107,11 @@ Student request: ${prompt}
     let selectedModel = null;
     let lastStatus = 0;
 
-    // Auto prefers Gemini 3.8, then switches to 3.5 Flash-Lite immediately
-    // when Google reports overload/rate limiting. Other transient failures
-    // receive a short bounded retry before trying the next eligible model.
+    // Auto prefers Gemini 3.8, then falls back to 3.5 Flash-Lite.
+    // Give each free model up to four retries (five attempts total) for
+    // temporary overload/rate-limit and transient server errors.
     for (const model of modelsToTry) {
-      for (let attempt = 0; attempt < 3; attempt += 1) {
+      for (let attempt = 0; attempt < 5; attempt += 1) {
         upstream = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
           {
@@ -140,9 +140,7 @@ Student request: ${prompt}
         const retryable = [429, 500, 502, 503, 504].includes(upstream.status);
         if (!retryable) break;
 
-        // A 429/503 is a clear signal to move to the next model in Auto mode.
-        if (modelMode === 'auto' && [429, 503].includes(upstream.status)) break;
-        if (attempt === 2) break;
+        if (attempt === 4) break;
 
         const retryAfterHeader = upstream.headers.get('retry-after');
         const retryAfterSeconds = Number(retryAfterHeader);
@@ -154,8 +152,10 @@ Student request: ${prompt}
           : Number.isFinite(retryAfterDate)
             ? Math.max(0, retryAfterDate - Date.now())
             : 0;
-        const backoffMs = 1200 * (2 ** attempt);
-        await wait(Math.min(Math.max(retryAfterMs, backoffMs), 6000));
+        const backoffMs = Math.min(700 * (2 ** attempt), 2500);
+        // Keep waits bounded so trying both models does not consume the
+        // serverless function's entire execution window.
+        await wait(Math.min(Math.max(retryAfterMs, backoffMs), 2500));
       }
       if (selectedModel) break;
     }
