@@ -58,7 +58,7 @@ jobs:
           ]
           missing = [permission for permission in permissions if permission.split('"')[1] not in content]
           if missing:
-              content = content.replace("<application", "\\n".join(missing) + "\\n    <application", 1)
+              content = content.replace("<application", "\n".join(missing) + "\n    <application", 1)
           ET.fromstring(content)
           manifest.write_text(content)
           PY
@@ -66,50 +66,36 @@ jobs:
         run: flutter pub get
       - name: Generate Android launcher icons
         run: dart run flutter_launcher_icons
-      - name: Build diagnostic ARM64 debug APK
-        run: flutter build apk --debug --target-platform android-arm64
-      - name: Upload diagnostic ARM64 debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: scivision-ai-arm64-debug-diagnostic
-          path: build/app/outputs/flutter-apk/app-debug.apk
-      - name: Build a clean ARM64-only release APK
-        run: flutter build apk --release --target-platform android-arm64 --split-per-abi
-      - name: Validate ARM64 release APK
+      - name: Build one universal release APK
+        run: flutter build apk --release
+      - name: Validate universal release APK
         run: |
           set -euo pipefail
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           APK_DIR="build/app/outputs/flutter-apk"
-          APK="$APK_DIR/app-arm64-v8a-release.apk"
+          APK="$APK_DIR/app-release.apk"
           test -s "$APK"
           echo "Validating $APK"
-          "$AAPT" dump badging "$APK" > /tmp/apk-badging.txt
-          head -n 8 /tmp/apk-badging.txt
+          "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt | head -n 8
           grep -q "sdkVersion:'26'" /tmp/apk-badging.txt
           python3 - "$APK" <<'PY'
-          import sys, zipfile, os
+          import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as apk:
               names = set(apk.namelist())
-              required = {
-                  "classes.dex",
-                  "lib/arm64-v8a/libapp.so",
-                  "lib/arm64-v8a/libflutter.so",
-              }
-              missing = required - names
-              if missing:
-                  raise SystemExit("ARM64 APK is missing required files: " + ", ".join(sorted(missing)))
-              if any(name.startswith(("lib/armeabi-v7a/", "lib/x86/", "lib/x86_64/")) and name.endswith((".so",)) for name in names):
-                  raise SystemExit("ARM64 split APK unexpectedly contains other ABI libraries")
+              if "classes.dex" not in names:
+                  raise SystemExit("APK is missing classes.dex")
+              for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+                  if not any(name.startswith(f"lib/{abi}/") for name in names):
+                      raise SystemExit(f"Universal APK is missing {abi} native libraries")
               bad = apk.testzip()
               if bad:
                   raise SystemExit("Corrupt APK entry: " + bad)
-          size = os.path.getsize(sys.argv[1])
-          print(f"ARM64 split APK validated. File size: {size / 1_000_000:.1f} MB")
+          print("Universal APK archive and ABI contents validated.")
           PY
           "$APKSIGNER" verify --verbose --print-certs "$APK"
-      - name: Upload ARM64 installable release APK
+      - name: Upload universal installable release APK
         uses: actions/upload-artifact@v4
         with:
-          name: scivision-ai-arm64-apk
-          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          name: scivision-ai-universal-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
