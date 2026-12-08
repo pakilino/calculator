@@ -3,6 +3,9 @@ const ALLOWED_MODELS = new Set([...MODEL_AUTO, 'gemini-3.8-flash']);
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 15;
 const MAX_IMAGE_BASE64_CHARS = 3_500_000;
+const MAX_UPSTREAM_REQUEST_MS = 12_000;
+const TOTAL_UPSTREAM_BUDGET_MS = 45_000;
+const MAX_ATTEMPTS_PER_MODEL = 2;
 const rateBuckets = new Map();
 
 function sendError(res, status, message) {
@@ -106,43 +109,66 @@ Student request: ${prompt}
     let result = {};
     let selectedModel = null;
     let lastStatus = 0;
+    const upstreamDeadline = Date.now() + TOTAL_UPSTREAM_BUDGET_MS;
 
-    // Auto prefers Gemini 3.8, then falls back to 3.5 Flash-Lite.
-    // Give each free model up to four retries (five attempts total) for
-    // temporary overload/rate-limit and transient server errors.
+    // Bound every provider request and the complete fallback sequence so the
+    // Vercel function responds before its 60-second execution limit.
     for (const model of modelsToTry) {
-      for (let attempt = 0; attempt < 5; attempt += 1) {
-        upstream = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': apiKey
-            },
-            body: JSON.stringify({
-              contents: [{ role: 'user', parts }],
-              generationConfig: {
-                responseMimeType: 'application/json',
-                maxOutputTokens: 1800
-              }
-            })
-          }
+      for (let attempt = 0;
+        attempt < MAX_ATTEMPTS_PER_MODEL && Date.now() < upstreamDeadline;
+        attempt += 1) {
+        upstream = null;
+        const remainingMs = upstreamDeadline - Date.now();
+        const controller = new AbortController();
+        const requestTimer = setTimeout(
+          () => controller.abort(),
+          Math.min(MAX_UPSTREAM_REQUEST_MS, remainingMs)
         );
 
-        result = await upstream.json().catch(() => ({}));
-        if (upstream.ok) {
-          selectedModel = model;
-          break;
+        try {
+          upstream = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey
+              },
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts }],
+                generationConfig: {
+                  responseMimeType: 'application/json',
+                  maxOutputTokens: 1800
+                }
+              }),
+              signal: controller.signal
+            }
+          );
+
+          result = await upstream.json().catch(() => ({}));
+          if (upstream.ok) {
+            selectedModel = model;
+            break;
+          }
+          lastStatus = upstream.status;
+        } catch (requestError) {
+          result = {};
+          lastStatus = 0;
+          console.warn('Gemini upstream request interrupted:', {
+            model,
+            attempt: attempt + 1,
+            reason: requestError?.name || 'NetworkError'
+          });
+        } finally {
+          clearTimeout(requestTimer);
         }
 
-        lastStatus = upstream.status;
-        const retryable = [429, 500, 502, 503, 504].includes(upstream.status);
-        if (!retryable) break;
+        if (selectedModel) break;
 
-        if (attempt === 4) break;
+        const retryable = !upstream || [429, 500, 502, 503, 504].includes(upstream.status);
+        if (!retryable || attempt === MAX_ATTEMPTS_PER_MODEL - 1) break;
 
-        const retryAfterHeader = upstream.headers.get('retry-after');
+        const retryAfterHeader = upstream?.headers?.get('retry-after');
         const retryAfterSeconds = Number(retryAfterHeader);
         const retryAfterDate = retryAfterHeader && Number.isNaN(retryAfterSeconds)
           ? Date.parse(retryAfterHeader)
@@ -152,10 +178,10 @@ Student request: ${prompt}
           : Number.isFinite(retryAfterDate)
             ? Math.max(0, retryAfterDate - Date.now())
             : 0;
-        const backoffMs = Math.min(700 * (2 ** attempt), 2500);
-        // Keep waits bounded so trying both models does not consume the
-        // serverless function's entire execution window.
-        await wait(Math.min(Math.max(retryAfterMs, backoffMs), 2500));
+        const backoffMs = Math.min(500 * (2 ** attempt), 1000);
+        const remainingAfterRequest = upstreamDeadline - Date.now();
+        if (remainingAfterRequest <= 0) break;
+        await wait(Math.min(Math.max(retryAfterMs, backoffMs), 1000, remainingAfterRequest));
       }
       if (selectedModel) break;
     }
