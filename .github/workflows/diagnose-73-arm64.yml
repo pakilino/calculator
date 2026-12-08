@@ -1,0 +1,41 @@
+name: Diagnose SciVision AI #73 on ARM64 Android
+
+on:
+  workflow_dispatch:
+
+jobs:
+  install-test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Download the exact #73 APK
+        uses: actions/download-artifact@v4
+        with:
+          name: scivision-ai-universal-apk
+          repository: pakilino/calculator
+          run-id: 48013521046
+          github-token: ${{ github.token }}
+          path: artifacts
+
+      - name: Verify the ARM64 library in #73
+        run: |
+          set -euxo pipefail
+          test -s artifacts/app-release.apk
+          sha256sum artifacts/app-release.apk
+          unzip -l artifacts/app-release.apk | grep 'lib/arm64-v8a/libapp.so'
+          file artifacts/app-release.apk
+
+      - name: Install exact #73 APK on ARM64 Android 13
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: arm64-v8a
+          profile: pixel_2
+          emulator-boot-timeout: 900
+          disable-linux-hw-accel: false
+          script: |
+            set -euxo pipefail
+            adb install -r artifacts/app-release.apk
+            adb shell pm path com.edtechsolutions.scivision_ai
+            adb shell dumpsys package com.edtechsolutions.scivision_ai | grep -E 'versionCode=|versionName=|minSdk='
