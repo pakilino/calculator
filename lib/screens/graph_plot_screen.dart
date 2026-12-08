@@ -52,7 +52,7 @@ class _GraphPlotScreenState extends State<GraphPlotScreen> {
     } catch (e) {
       setState(() {
         _error = e is FormatException
-            ? e.message.toString()
+            ? e.message
             : 'Could not understand this equation. Check the expression and try again.';
       });
     }
