@@ -36,7 +36,7 @@ jobs:
           ]
           missing = [permission for permission in permissions if permission.split('"')[1] not in content]
           if missing:
-              content = content.replace("<application", "\n".join(missing) + "\n    <application", 1)
+              content = content.replace("<application", "\\n".join(missing) + "\\n    <application", 1)
           ET.fromstring(content)
           manifest.write_text(content)
           PY
@@ -44,6 +44,8 @@ jobs:
         run: flutter pub get
       - name: Generate Android launcher icons
         run: dart run flutter_launcher_icons
+      - name: Build diagnostic debug APK
+        run: flutter build apk --debug
       - name: Build ABI-specific release APKs
         run: flutter build apk --release --split-per-abi
       - name: Validate APK packages and signatures
@@ -71,8 +73,11 @@ jobs:
           done
           test -s "$APK_DIR/app-arm64-v8a-release.apk"
           test -s "$APK_DIR/app-armeabi-v7a-release.apk"
-      - name: Upload ABI-specific APKs
+          test -s "$APK_DIR/app-debug.apk"
+      - name: Upload diagnostic and release APKs
         uses: actions/upload-artifact@v4
         with:
-          name: scivision-ai-release-apks
-          path: build/app/outputs/flutter-apk/app-*-release.apk
+          name: scivision-ai-diagnostic-and-release-apks
+          path: |
+            build/app/outputs/flutter-apk/app-debug.apk
+            build/app/outputs/flutter-apk/app-*-release.apk
