@@ -3,9 +3,9 @@ const ALLOWED_MODELS = new Set([...MODEL_AUTO, 'gemini-3.8-flash']);
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 15;
 const MAX_IMAGE_BASE64_CHARS = 3_500_000;
-const MAX_UPSTREAM_REQUEST_MS = 12_000;
-const TOTAL_UPSTREAM_BUDGET_MS = 45_000;
-const MAX_ATTEMPTS_PER_MODEL = 2;
+const MAX_UPSTREAM_REQUEST_MS = 9_000;
+const TOTAL_UPSTREAM_BUDGET_MS = 22_000;
+const MAX_ATTEMPTS_PER_MODEL = 1;
 const rateBuckets = new Map();
 
 function sendError(res, status, message) {
@@ -74,7 +74,7 @@ module.exports = async function handler(req, res) {
   const instructions = `
 You are SciVision AI, a careful educational mathematics, science, and general-subject tutor inside a scientific calculator.
 
-Read the student's question carefully. If an image is supplied, transcribe the visible question faithfully before answering. Solve it accurately and explain the reasoning in clear numbered steps suitable for a student. For mathematics and science, show the working, formulas, units, and relevant assumptions. If the image is blurry or information is missing, say exactly what needs clarification; never invent missing details.
+Read the student's question carefully. If an image is supplied, transcribe the visible question faithfully before answering. Solve it accurately and explain the reasoning in concise numbered steps suitable for a student. Avoid unnecessary repetition. For mathematics and science, show the working, formulas, units, and relevant assumptions. If the image is blurry or information is missing, say exactly what needs clarification; never invent missing details.
 
 The calculator's executable expression syntax is limited to:
 ${supportedSyntax}
@@ -111,8 +111,7 @@ Student request: ${prompt}
     let lastStatus = 0;
     const upstreamDeadline = Date.now() + TOTAL_UPSTREAM_BUDGET_MS;
 
-    // Bound every provider request and the complete fallback sequence so the
-    // Vercel function responds before its 60-second execution limit.
+    // Keep provider attempts short and move to the backup model quickly when the first model is slow or unavailable.
     for (const model of modelsToTry) {
       for (let attempt = 0;
         attempt < MAX_ATTEMPTS_PER_MODEL && Date.now() < upstreamDeadline;
@@ -138,7 +137,7 @@ Student request: ${prompt}
                 contents: [{ role: 'user', parts }],
                 generationConfig: {
                   responseMimeType: 'application/json',
-                  maxOutputTokens: 1800
+                  maxOutputTokens: 1200
                 }
               }),
               signal: controller.signal
@@ -178,10 +177,10 @@ Student request: ${prompt}
           : Number.isFinite(retryAfterDate)
             ? Math.max(0, retryAfterDate - Date.now())
             : 0;
-        const backoffMs = Math.min(500 * (2 ** attempt), 1000);
+        const backoffMs = 0;
         const remainingAfterRequest = upstreamDeadline - Date.now();
         if (remainingAfterRequest <= 0) break;
-        await wait(Math.min(Math.max(retryAfterMs, backoffMs), 1000, remainingAfterRequest));
+        if (retryAfterMs > 0) await wait(Math.min(retryAfterMs, 500, remainingAfterRequest));
       }
       if (selectedModel) break;
     }
