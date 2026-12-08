@@ -1,0 +1,45 @@
+name: Diagnose SciVision AI #73 installation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ diagnose-73-install ]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  install-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Download the exact #73 APK
+        uses: actions/download-artifact@v4
+        with:
+          name: scivision-ai-universal-apk
+          repository: ${{ github.repository }}
+          run-id: 48013521046
+          github-token: ${{ github.token }}
+          path: artifacts
+
+      - name: Verify APK file
+        run: |
+          set -euxo pipefail
+          test -s artifacts/app-release.apk
+          sha256sum artifacts/app-release.apk
+          file artifacts/app-release.apk
+
+      - name: Install #73 on a clean Android 13 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 600
+          script: |
+            set -euxo pipefail
+            adb install -r artifacts/app-release.apk
+            adb shell pm path com.edtechsolutions.scivision_ai
+            adb shell dumpsys package com.edtechsolutions.scivision_ai | grep -E 'versionCode=|versionName=|minSdk='
