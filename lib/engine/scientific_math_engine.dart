@@ -111,7 +111,18 @@ class ScientificMathEngine {
     if (str.contains('.')) {
       str = str.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
     }
-    return str == '-0' ? '0' : str;
+    if (str == '-0') return '0';
+
+    final decimalIndex = str.indexOf('.');
+    final integerPart = decimalIndex < 0 ? str : str.substring(0, decimalIndex);
+    final decimalPart = decimalIndex < 0 ? '' : str.substring(decimalIndex);
+    final sign = integerPart.startsWith('-') ? '-' : '';
+    final digits = sign.isEmpty ? integerPart : integerPart.substring(1);
+    final groupedDigits = digits.replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => ',',
+    );
+    return '$sign$groupedDigits$decimalPart';
   }
 
   static double _cleanFloatingNoise(double value) {

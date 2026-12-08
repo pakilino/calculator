@@ -397,7 +397,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
           _hasMemory = false;
           break;
         case 'MR':
-          _expression += ScientificMathEngine.formatNumber(_memory);
+          _expression += ScientificMathEngine.formatNumber(_memory).replaceAll(',', '');
           _updateLivePreview();
           break;
         case 'M+':
@@ -676,6 +676,32 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     );
   }
 
+  String _formatExpressionForDisplay(String expression) {
+    return expression.replaceAllMapped(
+      RegExp(r'\d+(?:\.\d*)?(?:[eE][+-]?\d+)?'),
+      (match) {
+        final number = match.group(0)!;
+        final exponentMatch = RegExp(r'([eE][+-]?\d+)$').firstMatch(number);
+        final exponent = exponentMatch?.group(0) ?? '';
+        final mantissa = exponent.isEmpty
+            ? number
+            : number.substring(0, number.length - exponent.length);
+        final decimalIndex = mantissa.indexOf('.');
+        final integerPart = decimalIndex < 0
+            ? mantissa
+            : mantissa.substring(0, decimalIndex);
+        final decimalPart = decimalIndex < 0
+            ? ''
+            : mantissa.substring(decimalIndex);
+        final grouped = integerPart.replaceAllMapped(
+          RegExp(r'\B(?=(\d{3})+(?!\d))'),
+          (_) => ',',
+        );
+        return '$grouped$decimalPart$exponent';
+      },
+    );
+  }
+
   Widget _buildDisplay() {
     return Container(
       width: double.infinity,
@@ -688,7 +714,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             scrollDirection: Axis.horizontal,
             reverse: true,
             child: SelectableText(
-              _expression.isEmpty ? '0' : _expression,
+              _expression.isEmpty ? '0' : _formatExpressionForDisplay(_expression),
               style: TextStyle(
                 fontSize: 22,
                 color: _expression.isEmpty ? Colors.white38 : Colors.white70,
@@ -854,8 +880,8 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
           ]),
           _buttonRow([
             _numBtn('1', () => _appendToken('1')),
-            _numBtn('2', () => _appendToken('2')),
-            _numBtn('3', () => _appendToken('3')),
+            _numBtn('2', () => _appendToken('2'), secondaryLabel: '00', onLongPress: () => _appendToken('00')),
+            _numBtn('3', () => _appendToken('3'), secondaryLabel: '000', onLongPress: () => _appendToken('000')),
             _sciBtn('Ans', () => _appendToken('Ans')),
             _opBtn('+', () => _appendToken('+')),
           ]),
@@ -1187,6 +1213,8 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     Color fg = Colors.white,
     int flex = 1,
     double fontSize = 16,
+    String? secondaryLabel,
+    VoidCallback? onLongPress,
   }) {
     return Expanded(
       flex: flex,
@@ -1201,15 +1229,44 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
               HapticFeedback.selectionClick();
               onTap();
             },
+            onLongPress: onLongPress == null
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    onLongPress();
+                  },
             child: Center(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: fontSize,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+              child: secondaryLabel == null
+                  ? Text(
+                      label,
+                      style: TextStyle(
+                        color: fg,
+                        fontSize: fontSize,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          label,
+                          style: TextStyle(
+                            color: fg,
+                            fontSize: fontSize,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          secondaryLabel,
+                          style: TextStyle(
+                            color: fg.withOpacity(0.72),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
             ),
           ),
         ),
@@ -1217,9 +1274,22 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     );
   }
 
-  Widget _numBtn(String label, VoidCallback onTap, {int flex = 1}) =>
-      _calcButton(label, onTap,
-          bg: const Color(0xFF1C2230), fontSize: 20, flex: flex);
+  Widget _numBtn(
+    String label,
+    VoidCallback onTap, {
+    int flex = 1,
+    String? secondaryLabel,
+    VoidCallback? onLongPress,
+  }) =>
+      _calcButton(
+        label,
+        onTap,
+        bg: const Color(0xFF1C2230),
+        fontSize: 20,
+        flex: flex,
+        secondaryLabel: secondaryLabel,
+        onLongPress: onLongPress,
+      );
 
   Widget _sciBtn(String label, VoidCallback onTap) => _calcButton(
         label,
