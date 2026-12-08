@@ -36,7 +36,7 @@ jobs:
           ]
           missing = [permission for permission in permissions if permission.split('"')[1] not in content]
           if missing:
-              content = content.replace("<application", "\n".join(missing) + "\n    <application", 1)
+              content = content.replace("<application", "\\n".join(missing) + "\\n    <application", 1)
           ET.fromstring(content)
           manifest.write_text(content)
           PY
@@ -44,31 +44,35 @@ jobs:
         run: flutter pub get
       - name: Generate Android launcher icons
         run: dart run flutter_launcher_icons
-      - name: Build release APK
-        run: flutter build apk --release
-      - name: Validate APK package and signature
+      - name: Build ABI-specific release APKs
+        run: flutter build apk --release --split-per-abi
+      - name: Validate APK packages and signatures
         run: |
-          APK="build/app/outputs/flutter-apk/app-release.apk"
+          set -euo pipefail
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
-          test -s "$APK"
-          "$AAPT" dump badging "$APK" | head -n 5
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
-          python3 - "$APK" <<'PY'
+          APK_DIR="build/app/outputs/flutter-apk"
+          for APK in "$APK_DIR"/app-*-release.apk; do
+            test -s "$APK"
+            echo "Validating $APK"
+            "$AAPT" dump badging "$APK" | head -n 5
+            "$APKSIGNER" verify --verbose --print-certs "$APK"
+            python3 - "$APK" <<'PY'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as apk:
               names = set(apk.namelist())
-              required = ["classes.dex", "lib/arm64-v8a/libapp.so", "lib/armeabi-v7a/libapp.so"]
-              missing = [name for name in required if name not in names]
-              if missing:
-                  raise SystemExit("APK is missing required files: " + ", ".join(missing))
+              if "classes.dex" not in names:
+                  raise SystemExit("APK is missing classes.dex")
               bad = apk.testzip()
               if bad:
                   raise SystemExit("Corrupt APK entry: " + bad)
-          print("APK archive and ARM libraries validated.")
+          print("APK archive validated.")
           PY
-      - name: Upload APK
+          done
+          test -s "$APK_DIR/app-arm64-v8a-release.apk"
+          test -s "$APK_DIR/app-armeabi-v7a-release.apk"
+      - name: Upload ABI-specific APKs
         uses: actions/upload-artifact@v4
         with:
-          name: scivision-ai-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: scivision-ai-release-apks
+          path: build/app/outputs/flutter-apk/app-*-release.apk
