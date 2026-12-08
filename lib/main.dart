@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'engine/scientific_math_engine.dart';
 import 'services/gemini_ai_service.dart';
 import 'screens/graph_plot_screen.dart';
@@ -205,6 +207,59 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
   final List<CalculationHistoryItem> _history = [];
   final List<_AiChatMessage> _aiMessages = [];
 
+  static const String _historyStorageKey = 'scivision_calculation_history';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_historyStorageKey);
+      if (saved == null || saved.isEmpty) return;
+      final decoded = jsonDecode(saved);
+      if (decoded is! List) return;
+      final restored = decoded
+          .whereType<Map>()
+          .map((item) => CalculationHistoryItem(
+                expression: item['expression']?.toString() ?? '',
+                result: item['result']?.toString() ?? '',
+                timestamp: DateTime.tryParse(item['timestamp']?.toString() ?? '') ??
+                    DateTime.now(),
+              ))
+          .where((item) => item.expression.isNotEmpty && item.result.isNotEmpty)
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _history
+          ..clear()
+          ..addAll(restored);
+      });
+    } catch (_) {
+      // Ignore corrupted saved history rather than preventing the calculator
+      // from opening.
+    }
+  }
+
+  Future<void> _saveHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = _history
+          .map((item) => {
+                'expression': item.expression,
+                'result': item.result,
+                'timestamp': item.timestamp.toIso8601String(),
+              })
+          .toList();
+      await prefs.setString(_historyStorageKey, jsonEncode(saved));
+    } catch (_) {
+      // A storage failure should not interrupt calculator use.
+    }
+  }
+
   @override
   void dispose() {
     _aiPromptController.dispose();
@@ -318,6 +373,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
           ),
         );
       });
+      _saveHistory();
     } on MathEvaluationException catch (e) {
       setState(() {
         _errorText = e.message;
@@ -496,6 +552,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                     TextButton(
                       onPressed: () {
                         setState(() => _history.clear());
+                        _saveHistory();
                         Navigator.pop(ctx);
                       },
                       child: const Text('Clear'),
