@@ -58,7 +58,7 @@ jobs:
           ]
           missing = [permission for permission in permissions if permission.split('"')[1] not in content]
           if missing:
-              content = content.replace("<application", "\n".join(missing) + "\n    <application", 1)
+              content = content.replace("<application", "\\n".join(missing) + "\\n    <application", 1)
           ET.fromstring(content)
           manifest.write_text(content)
           PY
@@ -68,15 +68,15 @@ jobs:
         run: dart run flutter_launcher_icons
       - name: Build diagnostic debug APK
         run: flutter build apk --debug
-      - name: Build one ARM64 release APK
-        run: flutter build apk --release --target-platform android-arm64
+      - name: Build a clean ARM64-only release APK
+        run: flutter build apk --release --target-platform android-arm64 --split-per-abi
       - name: Validate ARM64 release APK
         run: |
           set -euo pipefail
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           APK_DIR="build/app/outputs/flutter-apk"
-          APK="$APK_DIR/app-release.apk"
+          APK="$APK_DIR/app-arm64-v8a-release.apk"
           test -s "$APK"
           echo "Validating $APK"
           "$AAPT" dump badging "$APK" > /tmp/apk-badging.txt
@@ -86,19 +86,25 @@ jobs:
           import sys, zipfile, os
           with zipfile.ZipFile(sys.argv[1]) as apk:
               names = set(apk.namelist())
-              if "classes.dex" not in names:
-                  raise SystemExit("APK is missing classes.dex")
-              if not any(name.startswith("lib/arm64-v8a/") for name in names):
-                  raise SystemExit("ARM64 APK is missing ARM64 native libraries")
+              required = {
+                  "classes.dex",
+                  "lib/arm64-v8a/libapp.so",
+                  "lib/arm64-v8a/libflutter.so",
+              }
+              missing = required - names
+              if missing:
+                  raise SystemExit("ARM64 APK is missing required files: " + ", ".join(sorted(missing)))
+              if any(name.startswith(("lib/armeabi-v7a/", "lib/x86/", "lib/x86_64/")) and name.endswith((".so",)) for name in names):
+                  raise SystemExit("ARM64 split APK unexpectedly contains other ABI libraries")
               bad = apk.testzip()
               if bad:
                   raise SystemExit("Corrupt APK entry: " + bad)
           size = os.path.getsize(sys.argv[1])
-          print(f"ARM64 APK archive validated. File size: {size / 1_000_000:.1f} MB")
+          print(f"ARM64 split APK validated. File size: {size / 1_000_000:.1f} MB")
           PY
-          "$APKSIGNER" verify --verbose --print-certs "$APK_DIR/app-release.apk"
-      - name: Upload only the installable universal release APK
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+      - name: Upload ARM64 installable release APK
         uses: actions/upload-artifact@v4
         with:
-          name: scivision-ai-universal-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: scivision-ai-arm64-apk
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
