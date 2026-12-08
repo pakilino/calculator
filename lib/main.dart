@@ -913,8 +913,8 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                 underline: const SizedBox.shrink(),
                 items: const [
                   DropdownMenuItem(value: 'auto', child: Text('Auto')),
-                  DropdownMenuItem(value: 'gemini-3.8-flash', child: Text('Gemini 3.8')),
-                  DropdownMenuItem(value: 'gemini-3.5-flash-lite', child: Text('Gemini 3.5')),
+                  DropdownMenuItem(value: 'gemini-3.1-flash-lite', child: Text('Gemini 3.1 Flash-Lite')),
+                  DropdownMenuItem(value: 'gemini-3.5-flash', child: Text('Gemini 3.5 Flash')),
                 ],
                 onChanged: _aiLoading
                     ? null
