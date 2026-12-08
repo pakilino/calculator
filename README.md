@@ -26,7 +26,7 @@ Never put the Gemini key in Flutter source, GitHub files, APK build arguments, o
 The backend is in `api/gemini.js`; its Vercel deployment is separate from the Flutter Android build. The current proxy deployment is:
 https://calculator-gemini-proxy-twesigomweedson-9232.vercel.app
 
-This build uses the `gemini-3.5-flash-lite` model for text and image question solving. Google model availability, quotas, and pricing can change. On eligible free tiers, submitted content may be used to improve Google's products; do not send private or sensitive information.
+The AI model selector offers `gemini-3.1-flash-lite` and `gemini-3.5-flash` for text and image question solving. Auto mode tries Gemini 3.1 Flash-Lite first, then Gemini 3.5 Flash. Gemini 3.8 has been removed. Google model availability, quotas, and pricing can change. On eligible free tiers, submitted content may be used to improve Google's products; do not send private or sensitive information.
 
 ## Build the Android APK in GitHub
 
