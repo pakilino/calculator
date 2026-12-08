@@ -32,8 +32,8 @@ jobs:
           path = candidates[0]
           content = path.read_text()
           patterns = [
-              (r'(?m)^(\\s*minSdk\\s*=\\s*)flutter\\.minSdkVersion\\b', r'\\g<1>26'),
-              (r'(?m)^(\\s*minSdkVersion\\s+)flutter\\.minSdkVersion\\b', r'\\g<1>26'),
+              (r'(?m)^(\s*minSdk\s*=\s*)flutter\.minSdkVersion\b', r'\g<1>26'),
+              (r'(?m)^(\s*minSdkVersion\s+)flutter\.minSdkVersion\b', r'\g<1>26'),
           ]
           for pattern, replacement in patterns:
               content, count = re.subn(pattern, replacement, content)
@@ -58,7 +58,7 @@ jobs:
           ]
           missing = [permission for permission in permissions if permission.split('"')[1] not in content]
           if missing:
-              content = content.replace("<application", "\\n".join(missing) + "\\n    <application", 1)
+              content = content.replace("<application", "\n".join(missing) + "\n    <application", 1)
           ET.fromstring(content)
           manifest.write_text(content)
           PY
