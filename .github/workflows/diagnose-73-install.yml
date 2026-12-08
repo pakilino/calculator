@@ -11,6 +11,8 @@ jobs:
   install-test:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Download the exact #73 APK
         uses: actions/download-artifact@v4
@@ -35,7 +37,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 600
+          emulator-boot-timeout: 900
           script: |
             set -euxo pipefail
             adb install -r artifacts/app-release.apk
