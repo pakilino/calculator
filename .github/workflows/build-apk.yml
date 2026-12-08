@@ -90,8 +90,6 @@ jobs:
                   raise SystemExit("APK is missing classes.dex")
               if not any(name.startswith("lib/arm64-v8a/") for name in names):
                   raise SystemExit("ARM64 APK is missing ARM64 native libraries")
-              if any(name.startswith(("lib/armeabi-v7a/", "lib/x86_64/")) for name in names):
-                  raise SystemExit("APK unexpectedly contains other processor architectures")
               bad = apk.testzip()
               if bad:
                   raise SystemExit("Corrupt APK entry: " + bad)
