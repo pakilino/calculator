@@ -66,8 +66,13 @@ jobs:
         run: flutter pub get
       - name: Generate Android launcher icons
         run: dart run flutter_launcher_icons
-      - name: Build diagnostic debug APK
-        run: flutter build apk --debug
+      - name: Build diagnostic ARM64 debug APK
+        run: flutter build apk --debug --target-platform android-arm64
+      - name: Upload diagnostic ARM64 debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: scivision-ai-arm64-debug-diagnostic
+          path: build/app/outputs/flutter-apk/app-debug.apk
       - name: Build a clean ARM64-only release APK
         run: flutter build apk --release --target-platform android-arm64 --split-per-abi
       - name: Validate ARM64 release APK
