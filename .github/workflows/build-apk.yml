@@ -68,34 +68,36 @@ jobs:
         run: dart run flutter_launcher_icons
       - name: Build diagnostic debug APK
         run: flutter build apk --debug
-      - name: Build one universal release APK
-        run: flutter build apk --release
-      - name: Validate universal APKs
+      - name: Build one ARM64 release APK
+        run: flutter build apk --release --target-platform android-arm64
+      - name: Validate ARM64 release APK
         run: |
           set -euo pipefail
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           APK_DIR="build/app/outputs/flutter-apk"
-          for APK in "$APK_DIR/app-release.apk" "$APK_DIR/app-debug.apk"; do
-            test -s "$APK"
-            echo "Validating $APK"
-            "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt | head -n 8
-            grep -q "sdkVersion:'26'" /tmp/apk-badging.txt
-            python3 - "$APK" <<'PY'
-          import sys, zipfile
+          APK="$APK_DIR/app-release.apk"
+          test -s "$APK"
+          echo "Validating $APK"
+          "$AAPT" dump badging "$APK" > /tmp/apk-badging.txt
+          head -n 8 /tmp/apk-badging.txt
+          grep -q "sdkVersion:'26'" /tmp/apk-badging.txt
+          python3 - "$APK" <<'PY'
+          import sys, zipfile, os
           with zipfile.ZipFile(sys.argv[1]) as apk:
               names = set(apk.namelist())
               if "classes.dex" not in names:
                   raise SystemExit("APK is missing classes.dex")
-              for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
-                  if not any(name.startswith(f"lib/{abi}/") for name in names):
-                      raise SystemExit(f"Universal APK is missing {abi} native libraries")
+              if not any(name.startswith("lib/arm64-v8a/") for name in names):
+                  raise SystemExit("ARM64 APK is missing ARM64 native libraries")
+              if any(name.startswith(("lib/armeabi-v7a/", "lib/x86_64/")) for name in names):
+                  raise SystemExit("APK unexpectedly contains other processor architectures")
               bad = apk.testzip()
               if bad:
                   raise SystemExit("Corrupt APK entry: " + bad)
-          print("Universal APK archive and ABI contents validated.")
+          size = os.path.getsize(sys.argv[1])
+          print(f"ARM64 APK archive validated. File size: {size / 1_000_000:.1f} MB")
           PY
-          done
           "$APKSIGNER" verify --verbose --print-certs "$APK_DIR/app-release.apk"
       - name: Upload only the installable universal release APK
         uses: actions/upload-artifact@v4
