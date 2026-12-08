@@ -1,5 +1,5 @@
 // Start with the lighter free-tier model, then retain the existing models as fallbacks.
-const MODEL_AUTO = ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const MODEL_AUTO = ['gemini-3.1-flash-lite', 'gemini-3.5-flash'];
 const ALLOWED_MODELS = new Set(MODEL_AUTO);
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 15;
