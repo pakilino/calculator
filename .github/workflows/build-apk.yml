@@ -68,13 +68,44 @@ jobs:
         run: dart run flutter_launcher_icons
       - name: Build one universal release APK
         run: flutter build apk --release
+      - name: Align and sign APK for broader Android installer compatibility
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          ZIPALIGN="$BUILD_TOOLS/zipalign"
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+          APK_DIR="build/app/outputs/flutter-apk"
+          APK="$APK_DIR/app-release.apk"
+          ALIGNED="$APK_DIR/app-release-aligned.apk"
+          SIGNED="$APK_DIR/app-release-signed.apk"
+          test -s "$APK"
+
+          # Re-align before signing, then include both legacy v1 and modern v2
+          # signatures. Some OEM installers are more compatible with both.
+          "$ZIPALIGN" -f -v 4 "$APK" "$ALIGNED"
+          DEBUG_KEYSTORE="$HOME/.android/debug.keystore"
+          if [ ! -f "$DEBUG_KEYSTORE" ]; then
+            mkdir -p "$HOME/.android"
+            keytool -genkeypair -v -keystore "$DEBUG_KEYSTORE" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          "$APKSIGNER" sign \
+            --ks "$DEBUG_KEYSTORE" --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android \
+            --v1-signing-enabled true --v2-signing-enabled true \
+            --out "$SIGNED" "$ALIGNED"
+          mv "$SIGNED" "$APK"
+          rm -f "$ALIGNED"
+          "$ZIPALIGN" -c -v 4 "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
       - name: Validate universal release APK
         run: |
           set -euo pipefail
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
-          APK_DIR="build/app/outputs/flutter-apk"
-          APK="$APK_DIR/app-release.apk"
+          APK="build/app/outputs/flutter-apk/app-release.apk"
           test -s "$APK"
           echo "Validating $APK"
           "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt | head -n 8
@@ -93,7 +124,6 @@ jobs:
                   raise SystemExit("Corrupt APK entry: " + bad)
           print("Universal APK archive and ABI contents validated.")
           PY
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
       - name: Upload universal installable release APK
         uses: actions/upload-artifact@v4
         with:
