@@ -18,10 +18,32 @@ jobs:
           cache: true
       - name: Generate Android platform project
         run: flutter create --platforms=android --project-name scivision_ai --org com.edtechsolutions .
-      - name: Generate branded calculator launcher icon
+      - name: Set Android 8.0 minimum and generate branded icon
         run: |
           python3 -m pip install --quiet pillow
           python3 .github/scripts/generate_launcher_icon.py
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          candidates = list(Path("android/app").glob("build.gradle")) + list(Path("android/app").glob("build.gradle.kts"))
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected one app Gradle file, found: {candidates}")
+          path = candidates[0]
+          content = path.read_text()
+          patterns = [
+              (r'(?m)^(\\s*minSdk\\s*=\\s*)flutter\\.minSdkVersion\\b', r'\\g<1>26'),
+              (r'(?m)^(\\s*minSdkVersion\\s+)flutter\\.minSdkVersion\\b', r'\\g<1>26'),
+          ]
+          for pattern, replacement in patterns:
+              content, count = re.subn(pattern, replacement, content)
+              if count:
+                  break
+          if not count:
+              raise SystemExit("Could not safely set minSdk to 26 in " + str(path))
+          path.write_text(content)
+          print("Configured minimum Android SDK 26 (Android 8.0).")
+          PY
       - name: Declare Android permissions
         run: |
           python3 - <<'PY'
@@ -36,7 +58,7 @@ jobs:
           ]
           missing = [permission for permission in permissions if permission.split('"')[1] not in content]
           if missing:
-              content = content.replace("<application", "\n".join(missing) + "\n    <application", 1)
+              content = content.replace("<application", "\\n".join(missing) + "\\n    <application", 1)
           ET.fromstring(content)
           manifest.write_text(content)
           PY
@@ -46,38 +68,39 @@ jobs:
         run: dart run flutter_launcher_icons
       - name: Build diagnostic debug APK
         run: flutter build apk --debug
-      - name: Build ABI-specific release APKs
-        run: flutter build apk --release --split-per-abi
-      - name: Validate APK packages and signatures
+      - name: Build one universal release APK
+        run: flutter build apk --release
+      - name: Validate universal APKs
         run: |
           set -euo pipefail
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           APK_DIR="build/app/outputs/flutter-apk"
-          for APK in "$APK_DIR"/app-*-release.apk; do
+          for APK in "$APK_DIR/app-release.apk" "$APK_DIR/app-debug.apk"; do
             test -s "$APK"
             echo "Validating $APK"
-            "$AAPT" dump badging "$APK" | head -n 5
-            "$APKSIGNER" verify --verbose --print-certs "$APK"
+            "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt | head -n 8
+            grep -q "sdkVersion:'26'" /tmp/apk-badging.txt
             python3 - "$APK" <<'PY'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as apk:
               names = set(apk.namelist())
               if "classes.dex" not in names:
                   raise SystemExit("APK is missing classes.dex")
+              for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+                  if not any(name.startswith(f"lib/{abi}/") for name in names):
+                      raise SystemExit(f"Universal APK is missing {abi} native libraries")
               bad = apk.testzip()
               if bad:
                   raise SystemExit("Corrupt APK entry: " + bad)
-          print("APK archive validated.")
+          print("Universal APK archive and ABI contents validated.")
           PY
           done
-          test -s "$APK_DIR/app-arm64-v8a-release.apk"
-          test -s "$APK_DIR/app-armeabi-v7a-release.apk"
-          test -s "$APK_DIR/app-debug.apk"
-      - name: Upload diagnostic and release APKs
+          "$APKSIGNER" verify --verbose --print-certs "$APK_DIR/app-release.apk"
+      - name: Upload one universal app and diagnostic APK
         uses: actions/upload-artifact@v4
         with:
-          name: scivision-ai-diagnostic-and-release-apks
+          name: scivision-ai-universal-apk
           path: |
+            build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/flutter-apk/app-debug.apk
-            build/app/outputs/flutter-apk/app-*-release.apk
