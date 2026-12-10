@@ -1,0 +1,116 @@
+const MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash'];
+const WINDOW_MS = 5 * 60 * 1000;
+const MAX_REQUESTS_PER_WINDOW = 15;
+const MAX_PROMPT_CHARS = 50000;
+const MAX_UPSTREAM_REQUEST_MS = 18000;
+const TOTAL_UPSTREAM_BUDGET_MS = 40000;
+const rateBuckets = new Map();
+
+function sendError(res, status, message) {
+  return res.status(status).json({ error: message });
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST, OPTIONS');
+    return sendError(res, 405, 'Method not allowed.');
+  }
+
+  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown')
+    .split(',')[0].trim();
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || now - bucket.startedAt >= WINDOW_MS) {
+    rateBuckets.set(ip, { startedAt: now, count: 1 });
+  } else {
+    bucket.count += 1;
+    if (bucket.count > MAX_REQUESTS_PER_WINDOW) {
+      return sendError(res, 429, 'Too many requests. Please wait a few minutes and try again.');
+    }
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return sendError(res, 503, 'The AI service is not configured. Please try again later.');
+  }
+
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+  if (!prompt) return sendError(res, 400, 'Enter a message.');
+  if (prompt.length > MAX_PROMPT_CHARS) {
+    return sendError(res, 413, 'The conversation is too long. Please start a new chat.');
+  }
+
+  const deadline = Date.now() + TOTAL_UPSTREAM_BUDGET_MS;
+  let lastStatus = 0;
+  let lastError = '';
+
+  for (const model of MODELS) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 1000) break;
+
+    const controller = new AbortController();
+    const timeoutMs = Math.min(MAX_UPSTREAM_REQUEST_MS, remaining);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const upstream = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { maxOutputTokens: 1200, temperature: 0.7 }
+          }),
+          signal: controller.signal
+        }
+      );
+
+      const data = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) {
+        lastStatus = upstream.status;
+        lastError = typeof data.error?.message === 'string' ? data.error.message.slice(0, 250) : '';
+        console.warn('EDITEK Gemini provider returned an error:', { model, status: lastStatus });
+        if (![429, 500, 502, 503, 504].includes(upstream.status)) break;
+        continue;
+      }
+
+      const reply = data.candidates?.[0]?.content?.parts
+        ?.filter((part) => typeof part.text === 'string')
+        .map((part) => part.text)
+        .join('\n')
+        .trim();
+
+      if (!reply) {
+        lastStatus = 502;
+        lastError = 'Empty model response';
+        continue;
+      }
+
+      return res.status(200).json({
+        summary: reply,
+        steps: [],
+        answer_note: null,
+        model_used: model
+      });
+    } catch (error) {
+      lastStatus = 0;
+      lastError = error?.name === 'AbortError' ? 'Request timed out' : 'Network request failed';
+      console.warn('EDITEK Gemini request interrupted:', { model, reason: lastError });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  console.error('EDITEK Gemini models unavailable:', { status: lastStatus, reason: lastError });
+  return sendError(res, 502, 'The AI provider is temporarily unavailable. Please try again shortly.');
+};
