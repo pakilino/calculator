@@ -1,14 +1,17 @@
-const MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash'];
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 15;
 const MAX_PROMPT_CHARS = 50000;
-const MAX_UPSTREAM_REQUEST_MS = 18000;
+const MAX_UPSTREAM_REQUEST_MS = 15000;
 const TOTAL_UPSTREAM_BUDGET_MS = 40000;
+const MAX_ATTEMPTS_PER_MODEL = 2;
 const rateBuckets = new Map();
 
 function sendError(res, status, message) {
   return res.status(status).json({ error: message });
 }
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -51,63 +54,87 @@ module.exports = async function handler(req, res) {
   let lastError = '';
 
   for (const model of MODELS) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 1000) break;
+    for (let attempt = 0;
+      attempt < MAX_ATTEMPTS_PER_MODEL && Date.now() < deadline;
+      attempt += 1) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 1000) break;
 
-    const controller = new AbortController();
-    const timeoutMs = Math.min(MAX_UPSTREAM_REQUEST_MS, remaining);
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const controller = new AbortController();
+      const timeoutMs = Math.min(MAX_UPSTREAM_REQUEST_MS, remaining);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-    try {
-      const upstream = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-          },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { maxOutputTokens: 1200, temperature: 0.7 }
-          }),
-          signal: controller.signal
+      try {
+        const upstream = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey
+            },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: { maxOutputTokens: 1200, temperature: 0.7 }
+            }),
+            signal: controller.signal
+          }
+        );
+
+        const data = await upstream.json().catch(() => ({}));
+        if (!upstream.ok) {
+          lastStatus = upstream.status;
+          lastError = typeof data.error?.message === 'string'
+            ? data.error.message.slice(0, 250)
+            : 'No provider error message was supplied.';
+          console.warn('EDITEK Gemini provider returned an error:', {
+            model, attempt: attempt + 1, status: lastStatus, message: lastError
+          });
+
+          const retryable = [429, 500, 502, 503, 504].includes(upstream.status);
+          if (!retryable || attempt === MAX_ATTEMPTS_PER_MODEL - 1) break;
+
+          const retryAfter = Number(upstream.headers.get('retry-after'));
+          const delay = Number.isFinite(retryAfter) && retryAfter > 0
+            ? Math.min(retryAfter * 1000, 2000)
+            : 750 * (2 ** attempt);
+          const remainingAfterResponse = deadline - Date.now();
+          if (remainingAfterResponse <= delay + 500) break;
+          await wait(delay);
+          continue;
         }
-      );
 
-      const data = await upstream.json().catch(() => ({}));
-      if (!upstream.ok) {
-        lastStatus = upstream.status;
-        lastError = typeof data.error?.message === 'string' ? data.error.message.slice(0, 250) : '';
-        console.warn('EDITEK Gemini provider returned an error:', { model, status: lastStatus });
-        if (![429, 500, 502, 503, 504].includes(upstream.status)) break;
-        continue;
+        const reply = data.candidates?.[0]?.content?.parts
+          ?.filter((part) => typeof part.text === 'string')
+          .map((part) => part.text)
+          .join('\n')
+          .trim();
+
+        if (!reply) {
+          lastStatus = 502;
+          lastError = data.promptFeedback?.blockReason
+            ? `Prompt blocked: ${data.promptFeedback.blockReason}`
+            : 'The model returned no text.';
+          console.warn('EDITEK Gemini returned no text:', { model, reason: lastError });
+          break;
+        }
+
+        return res.status(200).json({
+          summary: reply,
+          steps: [],
+          answer_note: null,
+          model_used: model
+        });
+      } catch (error) {
+        lastStatus = 0;
+        lastError = error?.name === 'AbortError' ? 'Request timed out' : 'Network request failed';
+        console.warn('EDITEK Gemini request interrupted:', {
+          model, attempt: attempt + 1, reason: lastError
+        });
+        if (attempt === MAX_ATTEMPTS_PER_MODEL - 1) break;
+      } finally {
+        clearTimeout(timer);
       }
-
-      const reply = data.candidates?.[0]?.content?.parts
-        ?.filter((part) => typeof part.text === 'string')
-        .map((part) => part.text)
-        .join('\n')
-        .trim();
-
-      if (!reply) {
-        lastStatus = 502;
-        lastError = 'Empty model response';
-        continue;
-      }
-
-      return res.status(200).json({
-        summary: reply,
-        steps: [],
-        answer_note: null,
-        model_used: model
-      });
-    } catch (error) {
-      lastStatus = 0;
-      lastError = error?.name === 'AbortError' ? 'Request timed out' : 'Network request failed';
-      console.warn('EDITEK Gemini request interrupted:', { model, reason: lastError });
-    } finally {
-      clearTimeout(timer);
     }
   }
 
