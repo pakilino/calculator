@@ -1,4 +1,4 @@
-const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+const MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash'];
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 15;
 const MAX_PROMPT_CHARS = 50000;
@@ -107,7 +107,7 @@ module.exports = async function handler(req, res) {
         const reply = data.candidates?.[0]?.content?.parts
           ?.filter((part) => typeof part.text === 'string')
           .map((part) => part.text)
-          .join('\n')
+          .join('\\n')
           .trim();
 
         if (!reply) {
