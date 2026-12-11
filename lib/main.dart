@@ -966,11 +966,31 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
   }
 
   String _formatExpressionForDisplay(String expression) {
-    return expression.replaceAllMapped(
+    final grouped = expression.replaceAllMapped(
       RegExp(r'\d+(?:\.\d*)?(?:[eE][+-]?\d+)?'),
       (match) {
         final number = match.group(0)!;
-        final exponentMatch = RegExp(r'([eE][+-]?\d+)
+        final exponentMatch = RegExp(r'([eE][+-]?\d+)$').firstMatch(number);
+        final exponent = exponentMatch?.group(0) ?? '';
+        final mantissa = exponent.isEmpty
+            ? number
+            : number.substring(0, number.length - exponent.length);
+        final decimalIndex = mantissa.indexOf('.');
+        final integerPart = decimalIndex < 0
+            ? mantissa
+            : mantissa.substring(0, decimalIndex);
+        final decimalPart = decimalIndex < 0
+            ? ''
+            : mantissa.substring(decimalIndex);
+        final formattedInteger = integerPart.replaceAllMapped(
+          RegExp(r'\B(?=(\d{3})+(?!\d))'),
+          (_) => ',',
+        );
+        return '$formattedInteger$decimalPart$exponent';
+      },
+    );
+    // The engine uses '*' internally, but the calculator always displays '×'.
+    return grouped.replaceAll('*', '×');
   }
 
   void _copySelectedDisplayText(
