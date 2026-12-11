@@ -892,21 +892,9 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         backgroundColor: const Color(0xFF0B0E14),
         elevation: 0,
         titleSpacing: 12,
-        title: Row(
-          children: [
-            _TopBadgeButton(
-              label: _angleUnit.name.toUpperCase(),
-              active: true,
-              onTap: _cycleAngleUnit,
-            ),
-            const SizedBox(width: 8),
-            if (_hasMemory)
-              const _TopBadgeButton(
-                label: 'M',
-                active: true,
-                color: Color(0xFF34D399),
-              ),
-          ],
+        title: const Text(
+          'SciVision AI',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         actions: [
           IconButton(
@@ -915,11 +903,6 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
               MaterialPageRoute(builder: (_) => const GraphPlotScreen()),
             ),
             icon: const Icon(Icons.show_chart),
-          ),
-          IconButton(
-            tooltip: 'History',
-            onPressed: _showHistorySheet,
-            icon: const Icon(Icons.history),
           ),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 8),
@@ -1018,7 +1001,6 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
       color: const Color(0xFF10141E),
       child: Column(
         children: [
-          // Larger expression display. Long-press selects and copies text.
           Container(
             width: double.infinity,
             height: 100,
@@ -1029,23 +1011,29 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
               border: Border.all(color: Colors.white12),
             ),
             alignment: Alignment.bottomRight,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              reverse: true,
-              child: SelectableText(
-                expressionText,
-                onSelectionChanged: (selection, cause) =>
-                    _copySelectedDisplayText(expressionText, selection, cause),
-                style: TextStyle(
-                  fontSize: 24,
-                  color: _expression.isEmpty ? Colors.white38 : Colors.white,
-                  fontFamily: 'monospace',
+            child: LayoutBuilder(
+              builder: (context, constraints) => SizedBox(
+                width: constraints.maxWidth,
+                height: constraints.maxHeight,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.bottomRight,
+                  child: SelectableText(
+                    expressionText,
+                    maxLines: 1,
+                    onSelectionChanged: (selection, cause) =>
+                        _copySelectedDisplayText(expressionText, selection, cause),
+                    style: TextStyle(
+                      fontSize: 24,
+                      color: _expression.isEmpty ? Colors.white38 : Colors.white,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 8),
-          // Smaller, separate answer display.
           Container(
             width: double.infinity,
             constraints: const BoxConstraints(minHeight: 62),
@@ -1064,22 +1052,14 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                     ),
                     icon: const Icon(Icons.auto_awesome, size: 15),
                     label: const Text('Ask AI'),
-                  )
-                else if (_expression.isNotEmpty)
-                  TextButton.icon(
-                    onPressed: () => _sendAiPrompt(
-                      'Explain step-by-step how to evaluate: $_expression',
-                    ),
-                    icon: const Icon(Icons.auto_awesome, size: 15),
-                    label: const Text('Explain'),
                   ),
-                const Spacer(),
-                Flexible(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    reverse: true,
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
                     child: SelectableText(
                       answerText,
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
                       onSelectionChanged: (selection, cause) =>
                           _copySelectedDisplayText(answerText, selection, cause),
                       style: TextStyle(
@@ -1125,7 +1105,10 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     final basicRows = <List<Widget>>[
       [
         _actionBtn('AC', _clearAll, color: const Color(0xFF7F1D1D)),
-        _actionBtn('X', _backspace, color: const Color(0xFF283144)),
+        _calcButton('DEL', _backspace,
+            bg: const Color(0xFF713F12),
+            fg: const Color(0xFFFDE68A),
+            fontSize: 14),
         _actionBtn('%', () => _appendToken('%'),
             color: const Color(0xFF283144)),
         _opBtn('÷', () => _appendToken('/')),
@@ -1152,8 +1135,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         _numBtn('1', () => _appendToken('1')),
         _numBtn('2', () => _appendToken('2'),
             onLongPress: () => _appendZeros(2)),
-        _numBtn('3', () => _appendToken('3'),
-            onLongPress: () => _appendZeros(3)),
+        _numBtn('3', () => _appendToken('3')),
         _opBtn('+', () => _appendToken('+')),
       ],
       [
@@ -1164,9 +1146,9 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
       ],
       [
         const Expanded(child: SizedBox.shrink()),
+        const Expanded(child: SizedBox.shrink()),
+        const Expanded(child: SizedBox.shrink()),
         _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
-        const Expanded(child: SizedBox.shrink()),
-        const Expanded(child: SizedBox.shrink()),
       ],
     ];
 
@@ -1195,9 +1177,9 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
       [
         _sciBtn('x^y', () => _appendToken('^')),
         _sciBtn('n!', () => _appendToken('!')),
-        _sciBtn('(', () => _appendToken('(')),
-        _sciBtn(')', () => _appendToken(')')),
+        _sciBtn('EXP', () => _appendToken('exp(')),
         _sciBtn(',', () => _appendToken(',')),
+        _sciBtn('1/x', () => _appendToken('1/(')),
       ],
       [
         _sciBtn('π', () => _appendToken('π')),
@@ -1209,49 +1191,51 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
       ],
       [
         _sciBtn('Ans', () => _appendToken('Ans')),
-        _sciBtn('1/x', () => _appendToken('1/(')),
         _sciBtn('sin⁻¹', () => _appendToken('asin(')),
         _sciBtn('cos⁻¹', () => _appendToken('acos(')),
         _sciBtn('tan⁻¹', () => _appendToken('atan(')),
+        _sciBtn('√', () => _appendToken('sqrt(')),
       ],
     ];
 
+    final navigationControls = _scientificMode
+        ? [
+            const Expanded(child: SizedBox.shrink()),
+            const Expanded(child: SizedBox.shrink()),
+            const Expanded(child: SizedBox.shrink()),
+            _calcButton('‹', () => setState(() => _scientificMode = false),
+                bg: const Color(0xFF1D4ED8), fontSize: 24),
+          ]
+        : [
+            _calcButton('HIS', _showHistorySheet,
+                bg: const Color(0xFF1E293B),
+                fg: const Color(0xFFBFDBFE),
+                fontSize: 13),
+            _calcButton(_angleUnit.name.toUpperCase(), _cycleAngleUnit,
+                bg: const Color(0xFF1E293B),
+                fg: const Color(0xFFBFDBFE),
+                fontSize: 13),
+            const Expanded(child: SizedBox.shrink()),
+            _calcButton('›', () => setState(() => _scientificMode = true),
+                bg: const Color(0xFF1D4ED8), fontSize: 24),
+          ];
+
     final rows = _scientificMode ? scientificRows : basicRows;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onHorizontalDragEnd: (details) {
-        final velocity = details.primaryVelocity ?? 0;
-        if (velocity.abs() < 180) return;
-        setState(() {
-          _scientificMode = velocity < 0;
-        });
-      },
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-        child: Column(
-          children: [
-            Expanded(
-              child: Column(
-                children: [
-                  for (final row in rows) _buttonRow(row),
-                ],
-              ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+      child: Column(
+        children: [
+          SizedBox(height: 48, child: Row(children: navigationControls)),
+          const SizedBox(height: 4),
+          Expanded(
+            child: Column(
+              children: [
+                for (final row in rows) _buttonRow(row),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              _scientificMode
-                  ? 'SCIENTIFIC  •  SWIPE RIGHT FOR BASIC'
-                  : 'BASIC  •  SWIPE LEFT FOR SCIENTIFIC',
-              style: const TextStyle(
-                color: Color(0xFF64748B),
-                fontSize: 9,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.1,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
