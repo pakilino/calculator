@@ -1120,143 +1120,127 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         ? (_secondMode ? 'atanh(' : 'tanh(')
         : (_secondMode ? 'atan(' : 'tan(');
 
+    final basicRows = <List<Widget>>[
+      [
+        _actionBtn('AC', _clearAll, color: const Color(0xFF7F1D1D)),
+        _actionBtn('⌫', _backspace, color: const Color(0xFF283144)),
+        _actionBtn('%', () => _appendToken('%'),
+            color: const Color(0xFF283144)),
+        _opBtn('÷', () => _appendToken('/')),
+      ],
+      [
+        _numBtn('7', () => _appendToken('7'),
+            onLongPress: () => _appendZeros(7)),
+        _numBtn('8', () => _appendToken('8'),
+            onLongPress: () => _appendZeros(8)),
+        _numBtn('9', () => _appendToken('9'),
+            onLongPress: () => _appendZeros(9)),
+        _opBtn('×', () => _appendToken('*')),
+      ],
+      [
+        _numBtn('4', () => _appendToken('4'),
+            onLongPress: () => _appendZeros(4)),
+        _numBtn('5', () => _appendToken('5'),
+            onLongPress: () => _appendZeros(5)),
+        _numBtn('6', () => _appendToken('6'),
+            onLongPress: () => _appendZeros(6)),
+        _opBtn('−', () => _appendToken('-')),
+      ],
+      [
+        _numBtn('1', () => _appendToken('1')),
+        _numBtn('2', () => _appendToken('2'),
+            onLongPress: () => _appendZeros(2)),
+        _numBtn('3', () => _appendToken('3'),
+            onLongPress: () => _appendZeros(3)),
+        _opBtn('+', () => _appendToken('+')),
+      ],
+      [
+        _numBtn('0', () => _appendToken('0'), flex: 2),
+        _numBtn('.', () => _appendToken('.')),
+        _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
+      ],
+    ];
+
+    final scientificRows = <List<Widget>>[
+      [
+        _sciBtn(_secondMode ? '2nd ✓' : '2nd',
+            () => setState(() => _secondMode = !_secondMode)),
+        _sciBtn(_hyperbolicMode ? 'HYP ✓' : 'HYP',
+            () => setState(() => _hyperbolicMode = !_hyperbolicMode)),
+        _sciBtn(trigSin.replaceAll('(', ''), () => _appendToken(trigSin)),
+        _sciBtn(trigCos.replaceAll('(', ''), () => _appendToken(trigCos)),
+        _sciBtn(trigTan.replaceAll('(', ''), () => _appendToken(trigTan)),
+      ],
+      [
+        _sciBtn(_secondMode ? '10^x' : 'log',
+            () => _appendToken(_secondMode ? '10^' : 'log(')),
+        _sciBtn(_secondMode ? 'e^x' : 'ln',
+            () => _appendToken(_secondMode ? 'exp(' : 'ln(')),
+        _sciBtn(_secondMode ? 'x³' : 'x²',
+            () => _appendToken(_secondMode ? '^3' : '^2')),
+        _sciBtn(_secondMode ? '∛x' : '√x',
+            () => _appendToken(_secondMode ? 'cbrt(' : 'sqrt(')),
+        _sciBtn(_secondMode ? 'nPr' : 'nCr',
+            () => _appendToken(_secondMode ? 'nPr(' : 'nCr(')),
+      ],
+      [
+        _sciBtn('x^y', () => _appendToken('^')),
+        _sciBtn('n!', () => _appendToken('!')),
+        _sciBtn('(', () => _appendToken('(')),
+        _sciBtn(')', () => _appendToken(')')),
+        _sciBtn(',', () => _appendToken(',')),
+      ],
+      [
+        _sciBtn('π', () => _appendToken('π')),
+        _sciBtn(_secondMode ? 'φ' : 'e',
+            () => _appendToken(_secondMode ? 'φ' : 'e')),
+        _sciBtn('mod', () => _appendToken(' mod ')),
+        _sciBtn('abs', () => _appendToken('abs(')),
+        _sciBtn('log₂', () => _appendToken('log2(')),
+      ],
+      [
+        _sciBtn('Ans', () => _appendToken('Ans')),
+        _sciBtn('1/x', () => _appendToken('1/(')),
+        _sciBtn('sin⁻¹', () => _appendToken('asin(')),
+        _sciBtn('cos⁻¹', () => _appendToken('acos(')),
+        _sciBtn('tan⁻¹', () => _appendToken('atan(')),
+      ],
+    ];
+
+    final rows = _scientificMode ? scientificRows : basicRows;
+
     return Padding(
-      padding: const EdgeInsets.all(8),
-      child: Column(
+      padding: const EdgeInsets.fromLTRB(6, 4, 4, 6),
+      child: Row(
         children: [
-          // The mode arrow changes only the function tray. The complete
-          // four-column arithmetic and digit keypad stays in one fixed place.
-          Row(
-            children: [
-              _miniKey('MC', onTap: () => _memoryAction('MC')),
-              _miniKey('MR', onTap: () => _memoryAction('MR')),
-              _miniKey('M+', onTap: () => _memoryAction('M+')),
-              _miniKey('M-', onTap: () => _memoryAction('M-')),
-              if (_scientificMode) ...[
-                _miniKey(
-                  '2nd',
-                  active: _secondMode,
-                  onTap: () => setState(() => _secondMode = !_secondMode),
-                ),
-                _miniKey(
-                  'HYP',
-                  active: _hyperbolicMode,
-                  onTap: () => setState(() => _hyperbolicMode = !_hyperbolicMode),
-                ),
-              ],
-              SizedBox(
-                width: 42,
-                child: IconButton(
-                  tooltip: _scientificMode
-                      ? 'Basic calculator'
-                      : 'Scientific calculator',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() {
-                    _scientificMode = !_scientificMode;
-                  }),
-                  icon: Icon(
-                    _scientificMode
-                        ? Icons.arrow_back_ios_new
-                        : Icons.arrow_forward_ios,
-                    color: const Color(0xFF93C5FD),
-                    size: 20,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          // Reserve the same function-tray height in both modes. This keeps
-          // every digit and arithmetic key at an identical screen position.
           Expanded(
-            flex: 3,
-            child: _scientificMode
-                ? Column(
-                    children: [
-                      _buttonRow([
-                        _sciBtn(trigSin.replaceAll('(', ''),
-                            () => _appendToken(trigSin)),
-                        _sciBtn(trigCos.replaceAll('(', ''),
-                            () => _appendToken(trigCos)),
-                        _sciBtn(trigTan.replaceAll('(', ''),
-                            () => _appendToken(trigTan)),
-                        _sciBtn(_secondMode ? '10^x' : 'log',
-                            () => _appendToken(_secondMode ? '10^' : 'log(')),
-                        _sciBtn(_secondMode ? 'e^x' : 'ln',
-                            () => _appendToken(_secondMode ? 'exp(' : 'ln(')),
-                      ]),
-                      _buttonRow([
-                        _sciBtn(_secondMode ? 'x³' : 'x²',
-                            () => _appendToken(_secondMode ? '^3' : '^2')),
-                        _sciBtn(_secondMode ? '∛x' : '√x',
-                            () => _appendToken(_secondMode ? 'cbrt(' : 'sqrt(')),
-                        _sciBtn(_secondMode ? 'nPr' : 'nCr',
-                            () => _appendToken(_secondMode ? 'nPr(' : 'nCr(')),
-                        _sciBtn('x^y', () => _appendToken('^')),
-                        _sciBtn('n!', () => _appendToken('!')),
-                      ]),
-                      _buttonRow([
-                        _sciBtn('(', () => _appendToken('(')),
-                        _sciBtn(')', () => _appendToken(')')),
-                        _sciBtn(',', () => _appendToken(',')),
-                        _sciBtn('π', () => _appendToken('π')),
-                        _sciBtn(_secondMode ? 'φ' : 'e',
-                            () => _appendToken(_secondMode ? 'φ' : 'e')),
-                      ]),
-                      _buttonRow([
-                        _sciBtn('mod', () => _appendToken(' mod ')),
-                        _sciBtn('abs', () => _appendToken('abs(')),
-                        _sciBtn('log₂', () => _appendToken('log2(')),
-                        _sciBtn('Ans', () => _appendToken('Ans')),
-                        _sciBtn('1/x', () => _appendToken('1/(')),
-                      ]),
-                    ],
-                  )
-                : const SizedBox.expand(),
-          ),
-          Expanded(
-            flex: 7,
             child: Column(
               children: [
-                _buttonRow([
-                  _actionBtn('AC', _clearAll, color: const Color(0xFF7F1D1D)),
-                  _actionBtn('⌫', _backspace, color: const Color(0xFF283144)),
-                  _actionBtn('%', () => _appendToken('%'),
-                      color: const Color(0xFF283144)),
-                  _opBtn('÷', () => _appendToken('/')),
-                ]),
-                _buttonRow([
-                  _numBtn('7', () => _appendToken('7'),
-                      onLongPress: () => _appendZeros(7)),
-                  _numBtn('8', () => _appendToken('8'),
-                      onLongPress: () => _appendZeros(8)),
-                  _numBtn('9', () => _appendToken('9'),
-                      onLongPress: () => _appendZeros(9)),
-                  _opBtn('×', () => _appendToken('*')),
-                ]),
-                _buttonRow([
-                  _numBtn('4', () => _appendToken('4'),
-                      onLongPress: () => _appendZeros(4)),
-                  _numBtn('5', () => _appendToken('5'),
-                      onLongPress: () => _appendZeros(5)),
-                  _numBtn('6', () => _appendToken('6'),
-                      onLongPress: () => _appendZeros(6)),
-                  _opBtn('−', () => _appendToken('-')),
-                ]),
-                _buttonRow([
-                  _numBtn('1', () => _appendToken('1')),
-                  _numBtn('2', () => _appendToken('2'),
-                      onLongPress: () => _appendZeros(2)),
-                  _numBtn('3', () => _appendToken('3'),
-                      onLongPress: () => _appendZeros(3)),
-                  _opBtn('+', () => _appendToken('+')),
-                ]),
-                _buttonRow([
-                  _numBtn('0', () => _appendToken('0'), flex: 2),
-                  _numBtn('.', () => _appendToken('.')),
-                  _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
-                ]),
+                for (final row in rows) _buttonRow(row),
               ],
+            ),
+          ),
+          // A single side arrow switches between two mutually exclusive,
+          // full-area keypads. The calculator expression remains untouched.
+          SizedBox(
+            width: 38,
+            child: Center(
+              child: IconButton(
+                tooltip: _scientificMode
+                    ? 'Show basic keypad'
+                    : 'Show scientific keypad',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() {
+                  _scientificMode = !_scientificMode;
+                }),
+                icon: Icon(
+                  _scientificMode
+                      ? Icons.arrow_back_ios_new
+                      : Icons.arrow_forward_ios,
+                  color: const Color(0xFF93C5FD),
+                  size: 22,
+                ),
+              ),
             ),
           ),
         ],
