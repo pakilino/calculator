@@ -49,6 +49,67 @@ module.exports = async function handler(req, res) {
     return sendError(res, 413, 'The conversation is too long. Please start a new chat.');
   }
 
+  // Route explicit drawing/image requests to Gemini's image-generation model.
+  const wantsImage = /\\b(draw|generate|create|make|illustrate|paint)\\b/i.test(prompt)
+    && !/\\b(how to draw|how do i draw|how can i draw|steps to draw)\\b/i.test(prompt);
+  if (wantsImage) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 52000);
+    try {
+      const upstream = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseModalities: ['TEXT', 'IMAGE'],
+              imageConfig: { aspectRatio: '1:1', imageSize: '1K' }
+            }
+          }),
+          signal: controller.signal
+        }
+      );
+      const data = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) {
+        console.warn('EDITEK image generation failed:', {
+          status: upstream.status,
+          reason: String(data.error?.message || 'No provider message').slice(0, 220)
+        });
+        return sendError(res, 502, 'I could not create that image right now. Please try again later.');
+      }
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      const imagePart = parts.find((part) =>
+        typeof part.inlineData?.data === 'string' &&
+        typeof part.inlineData?.mimeType === 'string'
+      );
+      const imageText = parts.filter((part) => typeof part.text === 'string')
+        .map((part) => part.text).join('\\n').trim();
+      if (!imagePart) {
+        console.warn('EDITEK image model returned no image:', {
+          finishReason: data.candidates?.[0]?.finishReason || 'unknown',
+          promptFeedback: data.promptFeedback?.blockReason || null
+        });
+        return sendError(res, 502, 'The image could not be generated. Please try a different description.');
+      }
+      return res.status(200).json({
+        summary: imageText || 'Here is the image you requested.',
+        imageBase64: imagePart.inlineData.data,
+        mimeType: imagePart.inlineData.mimeType,
+        model_used: 'gemini-3.1-flash-image'
+      });
+    } catch (error) {
+      console.warn('EDITEK image request interrupted:', error?.name || 'Error');
+      return sendError(res, 502, 'Image creation took too long or the service was unavailable. Please try again.');
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   const deadline = Date.now() + TOTAL_UPSTREAM_BUDGET_MS;
   let lastStatus = 0;
   let lastError = '';
