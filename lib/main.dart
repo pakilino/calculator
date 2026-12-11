@@ -296,6 +296,10 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     });
   }
 
+  void _appendZeros(int count) {
+    _appendToken(List<String>.filled(count, '0').join());
+  }
+
   void _backspace() {
     if (_expression.isEmpty) return;
     setState(() {
@@ -576,7 +580,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                           final item = _history[index];
                           return ListTile(
                             title: Text(
-                              item.expression,
+                              _formatExpressionForDisplay(item.expression),
                               style: const TextStyle(color: Colors.white70),
                             ),
                             subtitle: Text(
@@ -865,23 +869,23 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             _opBtn('÷', () => _appendToken('/')),
           ]),
           _buttonRow([
-            _numBtn('7', () => _appendToken('7')),
-            _numBtn('8', () => _appendToken('8')),
-            _numBtn('9', () => _appendToken('9')),
+            _numBtn('7', () => _appendToken('7'), onLongPress: () => _appendZeros(7)),
+            _numBtn('8', () => _appendToken('8'), onLongPress: () => _appendZeros(8)),
+            _numBtn('9', () => _appendToken('9'), onLongPress: () => _appendZeros(9)),
             _sciBtn('abs', () => _appendToken('abs(')),
             _opBtn('×', () => _appendToken('*')),
           ]),
           _buttonRow([
-            _numBtn('4', () => _appendToken('4')),
-            _numBtn('5', () => _appendToken('5')),
-            _numBtn('6', () => _appendToken('6')),
+            _numBtn('4', () => _appendToken('4'), onLongPress: () => _appendZeros(4)),
+            _numBtn('5', () => _appendToken('5'), onLongPress: () => _appendZeros(5)),
+            _numBtn('6', () => _appendToken('6'), onLongPress: () => _appendZeros(6)),
             _sciBtn('log₂', () => _appendToken('log2(')),
             _opBtn('−', () => _appendToken('-')),
           ]),
           _buttonRow([
             _numBtn('1', () => _appendToken('1')),
-            _numBtn('2', () => _appendToken('2'), secondaryLabel: '00', onLongPress: () => _appendToken('00')),
-            _numBtn('3', () => _appendToken('3'), secondaryLabel: '000', onLongPress: () => _appendToken('000')),
+            _numBtn('2', () => _appendToken('2'), secondaryLabel: '00', onLongPress: () => _appendZeros(2)),
+            _numBtn('3', () => _appendToken('3'), secondaryLabel: '000', onLongPress: () => _appendZeros(3)),
             _sciBtn('Ans', () => _appendToken('Ans')),
             _opBtn('+', () => _appendToken('+')),
           ]),

@@ -100,7 +100,7 @@ class ScientificMathEngine {
     if (cleaned == 0) return '0';
 
     final absVal = cleaned.abs();
-    if (absVal >= 1e12 || (absVal > 0 && absVal < 1e-7)) {
+    if (absVal >= 1e21 || (absVal > 0 && absVal < 1e-7)) {
       return cleaned
           .toStringAsExponential(8)
           .replaceAll(RegExp(r'\.?0+(?=e)'), '');
