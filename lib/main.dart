@@ -1163,7 +1163,10 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         _numBtn('.', () => _appendToken('.')),
       ],
       [
+        const Expanded(child: SizedBox.shrink()),
         _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
+        const Expanded(child: SizedBox.shrink()),
+        const Expanded(child: SizedBox.shrink()),
       ],
     ];
 
@@ -1215,41 +1218,40 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
 
     final rows = _scientificMode ? scientificRows : basicRows;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 4, 4, 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              children: [
-                for (final row in rows) _buttonRow(row),
-              ],
-            ),
-          ),
-          // A single side arrow switches between two mutually exclusive,
-          // full-area keypads. The calculator expression remains untouched.
-          SizedBox(
-            width: 38,
-            child: Center(
-              child: IconButton(
-                tooltip: _scientificMode
-                    ? 'Show basic keypad'
-                    : 'Show scientific keypad',
-                visualDensity: VisualDensity.compact,
-                onPressed: () => setState(() {
-                  _scientificMode = !_scientificMode;
-                }),
-                icon: Icon(
-                  _scientificMode
-                      ? Icons.arrow_back_ios_new
-                      : Icons.arrow_forward_ios,
-                  color: const Color(0xFF93C5FD),
-                  size: 22,
-                ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0;
+        if (velocity.abs() < 180) return;
+        setState(() {
+          _scientificMode = velocity < 0;
+        });
+      },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+        child: Column(
+          children: [
+            Expanded(
+              child: Column(
+                children: [
+                  for (final row in rows) _buttonRow(row),
+                ],
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 4),
+            Text(
+              _scientificMode
+                  ? 'SCIENTIFIC  •  SWIPE RIGHT FOR BASIC'
+                  : 'BASIC  •  SWIPE LEFT FOR SCIENTIFIC',
+              style: const TextStyle(
+                color: Color(0xFF64748B),
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.1,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
