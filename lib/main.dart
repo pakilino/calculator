@@ -375,11 +375,32 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     });
   }
 
+  String _completeOpenParentheses(String expression) {
+    var depth = 0;
+    for (final character in expression.split('')) {
+      if (character == '(') {
+        depth++;
+      } else if (character == ')') {
+        depth--;
+        if (depth < 0) return expression;
+      }
+    }
+    return depth > 0 ? expression + List.filled(depth, ')').join() : expression;
+  }
+
   void _evaluate() {
     if (_expression.trim().isEmpty) return;
+
+    final completedExpression = _completeOpenParentheses(_expression);
+    if (completedExpression != _expression) {
+      setState(() {
+        _expression = completedExpression;
+      });
+    }
+
     try {
       final val = _engine.evaluate(
-        _expression,
+        completedExpression,
         angleUnit: _angleUnit,
         ans: _ans,
         memory: _memory,
@@ -393,7 +414,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         _history.insert(
           0,
           CalculationHistoryItem(
-            expression: _expression,
+            expression: completedExpression,
             result: formatted,
             timestamp: DateTime.now(),
           ),
@@ -871,21 +892,9 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         backgroundColor: const Color(0xFF0B0E14),
         elevation: 0,
         titleSpacing: 12,
-        title: Row(
-          children: [
-            _TopBadgeButton(
-              label: _angleUnit.name.toUpperCase(),
-              active: true,
-              onTap: _cycleAngleUnit,
-            ),
-            const SizedBox(width: 8),
-            if (_hasMemory)
-              const _TopBadgeButton(
-                label: 'M',
-                active: true,
-                color: Color(0xFF34D399),
-              ),
-          ],
+        title: const Text(
+          'SciVision AI',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         actions: [
           IconButton(
@@ -894,11 +903,6 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
               MaterialPageRoute(builder: (_) => const GraphPlotScreen()),
             ),
             icon: const Icon(Icons.show_chart),
-          ),
-          IconButton(
-            tooltip: 'History',
-            onPressed: _showHistorySheet,
-            icon: const Icon(Icons.history),
           ),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 8),
@@ -923,9 +927,10 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
       body: SafeArea(
         child: Column(
           children: [
-            _buildDisplay(),
+            Expanded(flex: 5, child: _buildDisplay()),
             const Divider(height: 1, color: Colors.white12),
             Expanded(
+              flex: 6,
               child: _showAiPanel ? _buildAiPanel() : _buildKeypad(),
             ),
           ],
@@ -945,7 +950,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
   }
 
   String _formatExpressionForDisplay(String expression) {
-    return expression.replaceAllMapped(
+    final grouped = expression.replaceAllMapped(
       RegExp(r'\d+(?:\.\d*)?(?:[eE][+-]?\d+)?'),
       (match) {
         final number = match.group(0)!;
@@ -961,97 +966,153 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         final decimalPart = decimalIndex < 0
             ? ''
             : mantissa.substring(decimalIndex);
-        final grouped = integerPart.replaceAllMapped(
+        final formattedInteger = integerPart.replaceAllMapped(
           RegExp(r'\B(?=(\d{3})+(?!\d))'),
           (_) => ',',
         );
-        return '$grouped$decimalPart$exponent';
+        return '$formattedInteger$decimalPart$exponent';
       },
     );
+    // The engine uses '*' internally, but the calculator always displays '×'.
+    return grouped.replaceAll('*', '×');
+  }
+
+  void _copySelectedDisplayText(
+    String source,
+    TextSelection selection,
+    SelectionChangedCause? cause,
+  ) {
+    if (cause != SelectionChangedCause.longPress || selection.isCollapsed) {
+      return;
+    }
+    final start = selection.start.clamp(0, source.length).toInt();
+    final end = selection.end.clamp(0, source.length).toInt();
+    if (start >= end) return;
+    Clipboard.setData(ClipboardData(text: source.substring(start, end)));
   }
 
   Widget _buildDisplay() {
+    final expressionText =
+        _expression.isEmpty ? '0' : _formatExpressionForDisplay(_expression);
+    final answerText = _errorText ?? _result;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       color: const Color(0xFF10141E),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            reverse: true,
-            child: SelectableText(
-              _expression.isEmpty ? '0' : _formatExpressionForDisplay(_expression),
-              style: TextStyle(
-                fontSize: 22,
-                color: _expression.isEmpty ? Colors.white38 : Colors.white70,
-                fontFamily: 'monospace',
+          Expanded(
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF171E2B),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white12),
+              ),
+              alignment: Alignment.bottomRight,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  var fontSize = 24.0;
+                  TextPainter measure(double size) => TextPainter(
+                        text: TextSpan(
+                          text: expressionText,
+                          style: TextStyle(
+                            fontSize: size,
+                            fontFamily: 'monospace',
+                            height: 1.18,
+                          ),
+                        ),
+                        textDirection: Directionality.of(context),
+                        textAlign: TextAlign.right,
+                      )..layout(maxWidth: constraints.maxWidth);
+                  var painter = measure(fontSize);
+                  // Keep the normal font size while the expression wraps
+                  // through the available height. Shrink only when the panel
+                  // is completely filled.
+                  while (painter.height > constraints.maxHeight &&
+                      fontSize > 10) {
+                    fontSize -= 0.5;
+                    painter = measure(fontSize);
+                  }
+                  return SizedBox(
+                    width: constraints.maxWidth,
+                    height: constraints.maxHeight,
+                    child: Align(
+                      alignment: Alignment.bottomRight,
+                      child: SelectableText(
+                        expressionText,
+                        textAlign: TextAlign.right,
+                        maxLines: null,
+                        onSelectionChanged: (selection, cause) =>
+                            _copySelectedDisplayText(expressionText, selection, cause),
+                        style: TextStyle(
+                          fontSize: fontSize,
+                          height: 1.18,
+                          color: _expression.isEmpty
+                              ? Colors.white38
+                              : Colors.white,
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Copy result',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.copy, size: 18, color: Colors.white54),
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: _result));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Copied result to clipboard'),
-                          duration: Duration(seconds: 1),
-                        ),
-                      );
-                    },
-                  ),
-                  if (_errorText != null)
-                    TextButton.icon(
-                      onPressed: () => _sendAiPrompt(
-                        'Why did "$_expression" fail with error "$_errorText", and how can I fix it?',
-                      ),
-                      icon: const Icon(Icons.auto_awesome, size: 15),
-                      label: const Text('Ask AI'),
-                    )
-                  else if (_expression.isNotEmpty)
-                    TextButton.icon(
-                      onPressed: () => _sendAiPrompt(
-                        'Explain step-by-step how to evaluate: $_expression',
-                      ),
-                      icon: const Icon(Icons.auto_awesome, size: 15),
-                      label: const Text('Explain'),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(minHeight: 58),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0B1020),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white10),
+            ),
+            child: Row(
+              children: [
+                if (_errorText != null)
+                  TextButton.icon(
+                    onPressed: () => _sendAiPrompt(
+                      'Why did "$_expression" fail with error "$_errorText", and how can I fix it?',
                     ),
-                ],
-              ),
-              Flexible(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  reverse: true,
-                  child: SelectableText(
-                    _errorText ?? _result,
-                    style: TextStyle(
-                      fontSize: _errorText != null ? 16 : 36,
-                      fontWeight: FontWeight.w600,
-                      color: _errorText != null
-                          ? const Color(0xFFFF6B6B)
-                          : Colors.white,
+                    icon: const Icon(Icons.auto_awesome, size: 15),
+                    label: const Text('Ask AI'),
+                  ),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: SelectableText(
+                      answerText,
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      onSelectionChanged: (selection, cause) =>
+                          _copySelectedDisplayText(answerText, selection, cause),
+                      style: TextStyle(
+                        fontSize: _errorText != null ? 16 : 30,
+                        fontWeight: FontWeight.w600,
+                        color: _errorText != null
+                            ? const Color(0xFFFF6B6B)
+                            : Colors.white,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           if (_livePreview.isNotEmpty && _errorText == null)
-            Text(
-              _livePreview,
-              style: const TextStyle(
-                fontSize: 15,
-                color: Color(0xFF7FB3FF),
+            Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text(
+                _livePreview,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF7FB3FF),
+                ),
               ),
             ),
         ],
@@ -1070,146 +1131,134 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         ? (_secondMode ? 'atanh(' : 'tanh(')
         : (_secondMode ? 'atan(' : 'tan(');
 
+    // Basic keypad: the requested 24 controls in five equal-width columns.
+    // The final cell in row four is intentionally empty to keep every key
+    // the same size and preserve the five-column alignment.
+    final basicRows = <List<Widget>>[
+      [
+        _calcButton('HIS', _showHistorySheet,
+            bg: const Color(0xFF1E293B),
+            fg: const Color(0xFFBFDBFE),
+            fontSize: 13),
+        _calcButton('(', () => _appendToken('('),
+            bg: const Color(0xFF26364F),
+            fg: const Color(0xFFB8D7FF),
+            fontSize: 21),
+        _calcButton(')', () => _appendToken(')'),
+            bg: const Color(0xFF26364F),
+            fg: const Color(0xFFB8D7FF),
+            fontSize: 21),
+        _actionBtn('AC', _clearAll, color: const Color(0xFFB42332)),
+        _calcButton('DEL', _backspace,
+            bg: const Color(0xFF8A4B16),
+            fg: const Color(0xFFFFE7B3),
+            fontSize: 14),
+      ],
+      [
+        _numBtn('7', () => _appendToken('7'),
+            onLongPress: () => _appendZeros(7)),
+        _numBtn('8', () => _appendToken('8'),
+            onLongPress: () => _appendZeros(8)),
+        _numBtn('9', () => _appendToken('9'),
+            onLongPress: () => _appendZeros(9)),
+        _opBtn('÷', () => _appendToken('/')),
+        _calcButton(_angleUnit.name.toUpperCase(), _cycleAngleUnit,
+            bg: const Color(0xFF1E293B),
+            fg: const Color(0xFFBFDBFE),
+            fontSize: 13),
+      ],
+      [
+        _numBtn('4', () => _appendToken('4'),
+            onLongPress: () => _appendZeros(4)),
+        _numBtn('5', () => _appendToken('5'),
+            onLongPress: () => _appendZeros(5)),
+        _numBtn('6', () => _appendToken('6'),
+            onLongPress: () => _appendZeros(6)),
+        _opBtn('×', () => _appendToken('*')),
+        _calcButton('›', () => setState(() => _scientificMode = true),
+            bg: const Color(0xFF1D4ED8), fontSize: 24),
+      ],
+      [
+        _numBtn('1', () => _appendToken('1')),
+        _numBtn('2', () => _appendToken('2'),
+            onLongPress: () => _appendZeros(2)),
+        _numBtn('3', () => _appendToken('3')),
+        _opBtn('−', () => _appendToken('-')),
+        _calcButton('√', () => _appendToken('sqrt('),
+            bg: const Color(0xFF1E293B),
+            fg: const Color(0xFF60A5FA),
+            fontSize: 21),
+      ],
+      [
+        _numBtn('0', () => _appendToken('0')),
+        _numBtn('.', () => _appendToken('.')),
+        _actionBtn('%', () => _appendToken('%'),
+            color: const Color(0xFF283144)),
+        _opBtn('+', () => _appendToken('+')),
+        _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
+      ],
+    ];
+
+    final scientificRows = <List<Widget>>[
+      [
+        _sciBtn(_secondMode ? '2nd ✓' : '2nd',
+            () => setState(() => _secondMode = !_secondMode)),
+        _sciBtn(_hyperbolicMode ? 'HYP ✓' : 'HYP',
+            () => setState(() => _hyperbolicMode = !_hyperbolicMode)),
+        _sciBtn(trigSin.replaceAll('(', ''), () => _appendToken(trigSin)),
+        _sciBtn(trigCos.replaceAll('(', ''), () => _appendToken(trigCos)),
+        _sciBtn(trigTan.replaceAll('(', ''), () => _appendToken(trigTan)),
+      ],
+      [
+        _sciBtn(_secondMode ? '10^x' : 'log',
+            () => _appendToken(_secondMode ? '10^' : 'log(')),
+        _sciBtn(_secondMode ? 'e^x' : 'ln',
+            () => _appendToken(_secondMode ? 'exp(' : 'ln(')),
+        _sciBtn(_secondMode ? 'x³' : 'x²',
+            () => _appendToken(_secondMode ? '^3' : '^2')),
+        _sciBtn(_secondMode ? '∛x' : '√x',
+            () => _appendToken(_secondMode ? 'cbrt(' : 'sqrt(')),
+        _sciBtn(_secondMode ? 'nPr' : 'nCr',
+            () => _appendToken(_secondMode ? 'nPr(' : 'nCr(')),
+      ],
+      [
+        _sciBtn('x^y', () => _appendToken('^')),
+        _sciBtn('n!', () => _appendToken('!')),
+        _sciBtn('EXP', () => _appendToken('exp(')),
+        _sciBtn(',', () => _appendToken(',')),
+        _sciBtn('‹', () => setState(() => _scientificMode = false)),
+      ],
+      [
+        _sciBtn('π', () => _appendToken('π')),
+        _sciBtn(_secondMode ? 'φ' : 'e',
+            () => _appendToken(_secondMode ? 'φ' : 'e')),
+        _sciBtn('mod', () => _appendToken(' mod ')),
+        _sciBtn('abs', () => _appendToken('abs(')),
+        _sciBtn('log₂', () => _appendToken('log2(')),
+      ],
+      [
+        _sciBtn('Ans', () => _appendToken('Ans')),
+        _sciBtn('sin⁻¹', () => _appendToken('asin(')),
+        _sciBtn('cos⁻¹', () => _appendToken('acos(')),
+        _sciBtn('tan⁻¹', () => _appendToken('atan(')),
+        _sciBtn('1/x', () => _appendToken('1/(')),
+      ],
+    ];
+
+
+    final rows = _scientificMode ? scientificRows : basicRows;
+
     return Padding(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
       child: Column(
         children: [
-          // The basic keypad is the default. The arrow reveals the full
-          // scientific keypad while retaining every existing function.
-          Row(
-            children: [
-              _miniKey('MC', onTap: () => _memoryAction('MC')),
-              _miniKey('MR', onTap: () => _memoryAction('MR')),
-              _miniKey('M+', onTap: () => _memoryAction('M+')),
-              _miniKey('M-', onTap: () => _memoryAction('M-')),
-              if (_scientificMode) ...[
-                _miniKey(
-                  '2nd',
-                  active: _secondMode,
-                  onTap: () => setState(() => _secondMode = !_secondMode),
-                ),
-                _miniKey(
-                  'HYP',
-                  active: _hyperbolicMode,
-                  onTap: () => setState(() => _hyperbolicMode = !_hyperbolicMode),
-                ),
+          Expanded(
+            child: Column(
+              children: [
+                for (final row in rows) _buttonRow(row),
               ],
-              SizedBox(
-                width: 42,
-                child: IconButton(
-                  tooltip: _scientificMode ? 'Basic calculator' : 'Scientific calculator',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => setState(() {
-                    _scientificMode = !_scientificMode;
-                  }),
-                  icon: Icon(
-                    _scientificMode ? Icons.arrow_back_ios_new : Icons.arrow_forward_ios,
-                    color: const Color(0xFF93C5FD),
-                    size: 20,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 6),
-          if (_scientificMode) ...[
-            // Scientific function rows
-            _buttonRow([
-              _sciBtn(trigSin.replaceAll('(', ''), () => _appendToken(trigSin)),
-              _sciBtn(trigCos.replaceAll('(', ''), () => _appendToken(trigCos)),
-              _sciBtn(trigTan.replaceAll('(', ''), () => _appendToken(trigTan)),
-              _sciBtn(_secondMode ? '10^x' : 'log',
-                  () => _appendToken(_secondMode ? '10^' : 'log(')),
-              _sciBtn(_secondMode ? 'e^x' : 'ln',
-                  () => _appendToken(_secondMode ? 'exp(' : 'ln(')),
-            ]),
-            _buttonRow([
-              _sciBtn(_secondMode ? 'x³' : 'x²',
-                  () => _appendToken(_secondMode ? '^3' : '^2')),
-              _sciBtn(_secondMode ? '∛x' : '√x',
-                  () => _appendToken(_secondMode ? 'cbrt(' : 'sqrt(')),
-              _sciBtn(_secondMode ? 'nPr' : 'nCr',
-                  () => _appendToken(_secondMode ? 'nPr(' : 'nCr(')),
-              _sciBtn('x^y', () => _appendToken('^')),
-              _sciBtn('n!', () => _appendToken('!')),
-            ]),
-            _buttonRow([
-              _sciBtn('(', () => _appendToken('(')),
-              _sciBtn(')', () => _appendToken(')')),
-              _sciBtn(',', () => _appendToken(',')),
-              _sciBtn('π', () => _appendToken('π')),
-              _sciBtn(_secondMode ? 'φ' : 'e',
-                  () => _appendToken(_secondMode ? 'φ' : 'e')),
-            ]),
-            _buttonRow([
-              _actionBtn('AC', _clearAll, color: const Color(0xFF7F1D1D)),
-              _actionBtn('⌫', _backspace, color: const Color(0xFF283144)),
-              _actionBtn('%', () => _appendToken('%'),
-                  color: const Color(0xFF283144)),
-              _actionBtn('mod', () => _appendToken(' mod '),
-                  color: const Color(0xFF283144)),
-              _opBtn('÷', () => _appendToken('/')),
-            ]),
-            _buttonRow([
-              _numBtn('7', () => _appendToken('7'), onLongPress: () => _appendZeros(7)),
-              _numBtn('8', () => _appendToken('8'), onLongPress: () => _appendZeros(8)),
-              _numBtn('9', () => _appendToken('9'), onLongPress: () => _appendZeros(9)),
-              _sciBtn('abs', () => _appendToken('abs(')),
-              _opBtn('×', () => _appendToken('*')),
-            ]),
-            _buttonRow([
-              _numBtn('4', () => _appendToken('4'), onLongPress: () => _appendZeros(4)),
-              _numBtn('5', () => _appendToken('5'), onLongPress: () => _appendZeros(5)),
-              _numBtn('6', () => _appendToken('6'), onLongPress: () => _appendZeros(6)),
-              _sciBtn('log₂', () => _appendToken('log2(')),
-              _opBtn('−', () => _appendToken('-')),
-            ]),
-            _buttonRow([
-              _numBtn('1', () => _appendToken('1')),
-              _numBtn('2', () => _appendToken('2'), onLongPress: () => _appendZeros(2)),
-              _numBtn('3', () => _appendToken('3'), onLongPress: () => _appendZeros(3)),
-              _sciBtn('Ans', () => _appendToken('Ans')),
-              _opBtn('+', () => _appendToken('+')),
-            ]),
-            _buttonRow([
-              _numBtn('0', () => _appendToken('0'), flex: 2),
-              _numBtn('.', () => _appendToken('.')),
-              _sciBtn('1/x', () => _appendToken('1/(')),
-              _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
-            ]),
-          ] else ...[
-            // Basic calculator: familiar four-column number/operator layout.
-            _buttonRow([
-              _actionBtn('AC', _clearAll, color: const Color(0xFF7F1D1D)),
-              _actionBtn('⌫', _backspace, color: const Color(0xFF283144)),
-              _actionBtn('%', () => _appendToken('%'),
-                  color: const Color(0xFF283144)),
-              _opBtn('÷', () => _appendToken('/')),
-            ]),
-            _buttonRow([
-              _numBtn('7', () => _appendToken('7'), onLongPress: () => _appendZeros(7)),
-              _numBtn('8', () => _appendToken('8'), onLongPress: () => _appendZeros(8)),
-              _numBtn('9', () => _appendToken('9'), onLongPress: () => _appendZeros(9)),
-              _opBtn('×', () => _appendToken('*')),
-            ]),
-            _buttonRow([
-              _numBtn('4', () => _appendToken('4'), onLongPress: () => _appendZeros(4)),
-              _numBtn('5', () => _appendToken('5'), onLongPress: () => _appendZeros(5)),
-              _numBtn('6', () => _appendToken('6'), onLongPress: () => _appendZeros(6)),
-              _opBtn('−', () => _appendToken('-')),
-            ]),
-            _buttonRow([
-              _numBtn('1', () => _appendToken('1')),
-              _numBtn('2', () => _appendToken('2'), onLongPress: () => _appendZeros(2)),
-              _numBtn('3', () => _appendToken('3'), onLongPress: () => _appendZeros(3)),
-              _opBtn('+', () => _appendToken('+')),
-            ]),
-            _buttonRow([
-              _numBtn('0', () => _appendToken('0'), flex: 2),
-              _numBtn('.', () => _appendToken('.')),
-              _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
-            ]),
-          ],
         ],
       ),
     );

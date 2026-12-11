@@ -3,7 +3,7 @@ name: Build SciVision AI Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, next-version-stage-1-display-keypad ]
 
 jobs:
   build:
