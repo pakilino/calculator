@@ -2,9 +2,9 @@ const MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash'];
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 15;
 const MAX_PROMPT_CHARS = 50000;
-const MAX_UPSTREAM_REQUEST_MS = 15000;
-const TOTAL_UPSTREAM_BUDGET_MS = 40000;
-const MAX_ATTEMPTS_PER_MODEL = 2;
+const MAX_UPSTREAM_REQUEST_MS = 25000;
+const TOTAL_UPSTREAM_BUDGET_MS = 55000;
+const MAX_ATTEMPTS_PER_MODEL = 1;
 const rateBuckets = new Map();
 
 function sendError(res, status, message) {
