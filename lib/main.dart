@@ -750,9 +750,9 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                 Navigator.pop(sheetContext);
                 final noteText = item.note.trim().isEmpty
                     ? ''
-                    : '\\nNote: ${item.note.trim()}';
+                    : '\nNote: ${item.note.trim()}';
                 await Share.share(
-                  '${item.expression} = ${item.result}\\n'
+                  '${item.expression} = ${item.result}\n'
                   '${_formatHistoryTimestamp(item.timestamp)}$noteText',
                   subject: 'Calculator result',
                 );
