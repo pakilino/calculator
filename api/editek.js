@@ -124,8 +124,17 @@ module.exports = async function handler(req, res) {
           break;
         }
 
+        // Never expose model-generated tool/action payloads as chat messages.
+        const looksLikeToolPayload =
+          /"action"\s*:\s*"[^"]+\.[^"]+"/i.test(reply) ||
+          /"action_input"\s*:/i.test(reply) ||
+          /<\|?(?:tool_call|function_call)\|?>/i.test(reply);
+        const safeReply = looksLikeToolPayload
+          ? 'I can help describe the image you want, but image creation is not available in this version yet.'
+          : reply;
+
         return res.status(200).json({
-          summary: reply,
+          summary: safeReply,
           steps: [],
           answer_note: null,
           model_used: model
