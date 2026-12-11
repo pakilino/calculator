@@ -999,8 +999,8 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     if (cause != SelectionChangedCause.longPress || selection.isCollapsed) {
       return;
     }
-    final start = selection.start.clamp(0, source.length);
-    final end = selection.end.clamp(0, source.length);
+    final start = selection.start.clamp(0, source.length).toInt();
+    final end = selection.end.clamp(0, source.length).toInt();
     if (start >= end) return;
     Clipboard.setData(ClipboardData(text: source.substring(start, end)));
   }
