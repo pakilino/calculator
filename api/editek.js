@@ -50,8 +50,8 @@ module.exports = async function handler(req, res) {
   }
 
   // Route explicit drawing/image requests to Gemini's image-generation model.
-  const wantsImage = /\b(draw|generate|create|make|illustrate|paint)\\b/i.test(prompt)
-    && !/\b(how to draw|how do i draw|how can i draw|steps to draw)\\b/i.test(prompt);
+  const wantsImage = /\b(draw|generate|create|make|illustrate|paint)\b/i.test(prompt)
+    && !/\b(how to draw|how do i draw|how can i draw|steps to draw)\b/i.test(prompt);
   if (wantsImage) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 52000);
