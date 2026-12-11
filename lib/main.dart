@@ -1102,16 +1102,25 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         ? (_secondMode ? 'atanh(' : 'tanh(')
         : (_secondMode ? 'atan(' : 'tan(');
 
+    // Basic keypad: 21 calculator keys arranged in a consistent 4-column,
+    // 6-row grid. Together with HIS, DEG and the single page arrow above it,
+    // the Basic screen presents 24 controls. AC, DEL, '(' and ')' lead the
+    // keypad as four separate, equal-sized keys.
     final basicRows = <List<Widget>>[
       [
-        _actionBtn('AC', _clearAll, color: const Color(0xFF7F1D1D)),
+        _actionBtn('AC', _clearAll, color: const Color(0xFFB42332)),
         _calcButton('DEL', _backspace,
-            bg: const Color(0xFF713F12),
-            fg: const Color(0xFFFDE68A),
+            bg: const Color(0xFF8A4B16),
+            fg: const Color(0xFFFFE7B3),
             fontSize: 14),
-        _actionBtn('%', () => _appendToken('%'),
-            color: const Color(0xFF283144)),
-        _opBtn('÷', () => _appendToken('/')),
+        _calcButton('(', () => _appendToken('('),
+            bg: const Color(0xFF26364F),
+            fg: const Color(0xFFB8D7FF),
+            fontSize: 21),
+        _calcButton(')', () => _appendToken(')'),
+            bg: const Color(0xFF26364F),
+            fg: const Color(0xFFB8D7FF),
+            fontSize: 21),
       ],
       [
         _numBtn('7', () => _appendToken('7'),
@@ -1120,7 +1129,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             onLongPress: () => _appendZeros(8)),
         _numBtn('9', () => _appendToken('9'),
             onLongPress: () => _appendZeros(9)),
-        _opBtn('×', () => _appendToken('*')),
+        _opBtn('÷', () => _appendToken('/')),
       ],
       [
         _numBtn('4', () => _appendToken('4'),
@@ -1129,20 +1138,21 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             onLongPress: () => _appendZeros(5)),
         _numBtn('6', () => _appendToken('6'),
             onLongPress: () => _appendZeros(6)),
-        _opBtn('−', () => _appendToken('-')),
+        _opBtn('×', () => _appendToken('*')),
       ],
       [
         _numBtn('1', () => _appendToken('1')),
         _numBtn('2', () => _appendToken('2'),
             onLongPress: () => _appendZeros(2)),
         _numBtn('3', () => _appendToken('3')),
-        _opBtn('+', () => _appendToken('+')),
+        _opBtn('−', () => _appendToken('-')),
       ],
       [
-        _opBtn('(', () => _appendToken('(')),
-        _opBtn(')', () => _appendToken(')')),
+        _actionBtn('%', () => _appendToken('%'),
+            color: const Color(0xFF283144)),
         _numBtn('0', () => _appendToken('0')),
         _numBtn('.', () => _appendToken('.')),
+        _opBtn('+', () => _appendToken('+')),
       ],
       [
         const Expanded(child: SizedBox.shrink()),
