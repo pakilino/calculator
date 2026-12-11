@@ -927,9 +927,10 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
       body: SafeArea(
         child: Column(
           children: [
-            _buildDisplay(),
+            Expanded(flex: 5, child: _buildDisplay()),
             const Divider(height: 1, color: Colors.white12),
             Expanded(
+              flex: 6,
               child: _showAiPanel ? _buildAiPanel() : _buildKeypad(),
             ),
           ],
@@ -997,46 +998,74 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       color: const Color(0xFF10141E),
       child: Column(
         children: [
-          Container(
-            width: double.infinity,
-            height: 100,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFF171E2B),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.white12),
-            ),
-            alignment: Alignment.bottomRight,
-            child: LayoutBuilder(
-              builder: (context, constraints) => SizedBox(
-                width: constraints.maxWidth,
-                height: constraints.maxHeight,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.bottomRight,
-                  child: SelectableText(
-                    expressionText,
-                    maxLines: 1,
-                    onSelectionChanged: (selection, cause) =>
-                        _copySelectedDisplayText(expressionText, selection, cause),
-                    style: TextStyle(
-                      fontSize: 24,
-                      color: _expression.isEmpty ? Colors.white38 : Colors.white,
-                      fontFamily: 'monospace',
+          Expanded(
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF171E2B),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white12),
+              ),
+              alignment: Alignment.bottomRight,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  var fontSize = 24.0;
+                  TextPainter measure(double size) => TextPainter(
+                        text: TextSpan(
+                          text: expressionText,
+                          style: TextStyle(
+                            fontSize: size,
+                            fontFamily: 'monospace',
+                            height: 1.18,
+                          ),
+                        ),
+                        textDirection: Directionality.of(context),
+                        textAlign: TextAlign.right,
+                      )..layout(maxWidth: constraints.maxWidth);
+                  var painter = measure(fontSize);
+                  // Keep the normal font size while the expression wraps
+                  // through the available height. Shrink only when the panel
+                  // is completely filled.
+                  while (painter.height > constraints.maxHeight &&
+                      fontSize > 10) {
+                    fontSize -= 0.5;
+                    painter = measure(fontSize);
+                  }
+                  return SizedBox(
+                    width: constraints.maxWidth,
+                    height: constraints.maxHeight,
+                    child: Align(
+                      alignment: Alignment.bottomRight,
+                      child: SelectableText(
+                        expressionText,
+                        textAlign: TextAlign.right,
+                        maxLines: null,
+                        onSelectionChanged: (selection, cause) =>
+                            _copySelectedDisplayText(expressionText, selection, cause),
+                        style: TextStyle(
+                          fontSize: fontSize,
+                          height: 1.18,
+                          color: _expression.isEmpty
+                              ? Colors.white38
+                              : Colors.white,
+                          fontFamily: 'monospace',
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           ),
           const SizedBox(height: 8),
           Container(
             width: double.infinity,
-            constraints: const BoxConstraints(minHeight: 62),
+            constraints: const BoxConstraints(minHeight: 58),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: const Color(0xFF0B1020),
@@ -1077,11 +1106,11 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
           ),
           if (_livePreview.isNotEmpty && _errorText == null)
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.only(top: 5),
               child: Text(
                 _livePreview,
                 style: const TextStyle(
-                  fontSize: 14,
+                  fontSize: 13,
                   color: Color(0xFF7FB3FF),
                 ),
               ),
@@ -1102,17 +1131,15 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         ? (_secondMode ? 'atanh(' : 'tanh(')
         : (_secondMode ? 'atan(' : 'tan(');
 
-    // Basic keypad: 21 calculator keys arranged in a consistent 4-column,
-    // 6-row grid. Together with HIS, DEG and the single page arrow above it,
-    // the Basic screen presents 24 controls. AC, DEL, '(' and ')' lead the
-    // keypad as four separate, equal-sized keys.
+    // Basic keypad: the requested 24 controls in five equal-width columns.
+    // The final cell in row four is intentionally empty to keep every key
+    // the same size and preserve the five-column alignment.
     final basicRows = <List<Widget>>[
       [
-        _actionBtn('AC', _clearAll, color: const Color(0xFFB42332)),
-        _calcButton('DEL', _backspace,
-            bg: const Color(0xFF8A4B16),
-            fg: const Color(0xFFFFE7B3),
-            fontSize: 14),
+        _calcButton('HIS', _showHistorySheet,
+            bg: const Color(0xFF1E293B),
+            fg: const Color(0xFFBFDBFE),
+            fontSize: 13),
         _calcButton('(', () => _appendToken('('),
             bg: const Color(0xFF26364F),
             fg: const Color(0xFFB8D7FF),
@@ -1121,6 +1148,11 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             bg: const Color(0xFF26364F),
             fg: const Color(0xFFB8D7FF),
             fontSize: 21),
+        _actionBtn('AC', _clearAll, color: const Color(0xFFB42332)),
+        _calcButton('DEL', _backspace,
+            bg: const Color(0xFF8A4B16),
+            fg: const Color(0xFFFFE7B3),
+            fontSize: 14),
       ],
       [
         _numBtn('7', () => _appendToken('7'),
@@ -1130,6 +1162,10 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         _numBtn('9', () => _appendToken('9'),
             onLongPress: () => _appendZeros(9)),
         _opBtn('÷', () => _appendToken('/')),
+        _calcButton(_angleUnit.name.toUpperCase(), _cycleAngleUnit,
+            bg: const Color(0xFF1E293B),
+            fg: const Color(0xFFBFDBFE),
+            fontSize: 13),
       ],
       [
         _numBtn('4', () => _appendToken('4'),
@@ -1139,33 +1175,27 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         _numBtn('6', () => _appendToken('6'),
             onLongPress: () => _appendZeros(6)),
         _opBtn('×', () => _appendToken('*')),
+        _calcButton('›', () => setState(() => _scientificMode = true),
+            bg: const Color(0xFF1D4ED8), fontSize: 24),
       ],
       [
         _numBtn('1', () => _appendToken('1')),
         _numBtn('2', () => _appendToken('2'),
             onLongPress: () => _appendZeros(2)),
         _numBtn('3', () => _appendToken('3')),
-        _opBtn('−', () => _appendToken('-')),
+        _calcButton('√', () => _appendToken('sqrt('),
+            bg: const Color(0xFF1E293B),
+            fg: const Color(0xFF60A5FA),
+            fontSize: 21),
+        Expanded(child: SizedBox.shrink()),
       ],
       [
-        _actionBtn('%', () => _appendToken('%'),
-            color: const Color(0xFF283144)),
         _numBtn('0', () => _appendToken('0')),
         _numBtn('.', () => _appendToken('.')),
+        _actionBtn('%', () => _appendToken('%'),
+            color: const Color(0xFF283144)),
         _opBtn('+', () => _appendToken('+')),
-      ],
-      [
-        _calcButton('HIS', _showHistorySheet,
-            bg: const Color(0xFF1E293B),
-            fg: const Color(0xFFBFDBFE),
-            fontSize: 13),
-        _calcButton(_angleUnit.name.toUpperCase(), _cycleAngleUnit,
-            bg: const Color(0xFF1E293B),
-            fg: const Color(0xFFBFDBFE),
-            fontSize: 13),
         _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
-        _calcButton('›', () => setState(() => _scientificMode = true),
-            bg: const Color(0xFF1D4ED8), fontSize: 24),
       ],
     ];
 
@@ -1196,7 +1226,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         _sciBtn('n!', () => _appendToken('!')),
         _sciBtn('EXP', () => _appendToken('exp(')),
         _sciBtn(',', () => _appendToken(',')),
-        _sciBtn('1/x', () => _appendToken('1/(')),
+        _sciBtn('‹', () => setState(() => _scientificMode = false)),
       ],
       [
         _sciBtn('π', () => _appendToken('π')),
@@ -1211,30 +1241,17 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         _sciBtn('sin⁻¹', () => _appendToken('asin(')),
         _sciBtn('cos⁻¹', () => _appendToken('acos(')),
         _sciBtn('tan⁻¹', () => _appendToken('atan(')),
-        _sciBtn('√', () => _appendToken('sqrt(')),
+        _sciBtn('1/x', () => _appendToken('1/(')),
       ],
     ];
 
-    final scientificNavigationControls = [
-      const Expanded(child: SizedBox.shrink()),
-      const Expanded(child: SizedBox.shrink()),
-      const Expanded(child: SizedBox.shrink()),
-      _calcButton('‹', () => setState(() => _scientificMode = false),
-          bg: const Color(0xFF1D4ED8), fontSize: 24),
-    ];
 
     final rows = _scientificMode ? scientificRows : basicRows;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
       child: Column(
         children: [
-          if (_scientificMode)
-            SizedBox(
-              height: 48,
-              child: Row(children: scientificNavigationControls),
-            ),
-          if (_scientificMode) const SizedBox(height: 4),
           Expanded(
             child: Column(
               children: [
