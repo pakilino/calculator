@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:share_plus/share_plus.dart';
 import 'engine/scientific_math_engine.dart';
 import 'services/gemini_ai_service.dart';
 import 'screens/graph_plot_screen.dart';
@@ -150,11 +151,13 @@ class CalculationHistoryItem {
   final String expression;
   final String result;
   final DateTime timestamp;
+  String note;
 
   CalculationHistoryItem({
     required this.expression,
     required this.result,
     required this.timestamp,
+    this.note = '',
   });
 }
 
@@ -230,6 +233,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                 result: item['result']?.toString() ?? '',
                 timestamp: DateTime.tryParse(item['timestamp']?.toString() ?? '') ??
                     DateTime.now(),
+                note: item['note']?.toString() ?? '',
               ))
           .where((item) => item.expression.isNotEmpty && item.result.isNotEmpty)
           .toList();
@@ -267,6 +271,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                 'expression': item.expression,
                 'result': item.result,
                 'timestamp': item.timestamp.toIso8601String(),
+                'note': item.note,
               })
           .toList();
       await prefs.setString(_historyStorageKey, jsonEncode(saved));
@@ -551,6 +556,231 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     _evaluate();
   }
 
+  Future<void> _takeHistoryExpression(CalculationHistoryItem item) async {
+    setState(() {
+      _expression = item.expression;
+      _result = item.result;
+      _errorText = null;
+      _updateLivePreview();
+    });
+  }
+
+  void _takeHistoryResult(CalculationHistoryItem item) {
+    final rawResult = item.result.replaceAll(',', '');
+    setState(() {
+      _expression = rawResult;
+      _result = item.result;
+      _errorText = null;
+      _updateLivePreview();
+    });
+  }
+
+  Future<void> _copyHistoryValue(String value, String label) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$label copied')),
+    );
+  }
+
+  void _showHistoryCopyMenu(CalculationHistoryItem item) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF151923),
+      builder: (sheetContext) => SafeArea(
+        child: Wrap(
+          children: [
+            const ListTile(
+              title: Text('Copy', style: TextStyle(fontWeight: FontWeight.w600)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.functions),
+              title: const Text('Copy expression'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _copyHistoryValue(item.expression, 'Expression');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.calculate_outlined),
+              title: const Text('Copy result'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _copyHistoryValue(item.result, 'Result');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.copy_all),
+              title: const Text('Copy expression and result'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _copyHistoryValue(
+                  '${item.expression} = ${item.result}',
+                  'Calculation',
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editHistoryNote(CalculationHistoryItem item) async {
+    final controller = TextEditingController(text: item.note);
+    final shouldSave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF171C28),
+        title: const Text('History note'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLines: 5,
+          minLines: 2,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            hintText: 'Add a note to this calculation...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (shouldSave == true && mounted) {
+      setState(() => item.note = controller.text.trim());
+      await _saveHistory();
+    }
+    controller.dispose();
+  }
+
+  Future<void> _deleteHistoryItem(CalculationHistoryItem item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF171C28),
+        title: const Text('Delete calculation?'),
+        content: const Text('This history record will be permanently deleted.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB91C1C)),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _history.remove(item));
+    await _saveHistory();
+  }
+
+  void _showHistoryItemActions(CalculationHistoryItem item) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF151923),
+      builder: (sheetContext) => SafeArea(
+        child: Wrap(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _formatExpressionForDisplay(item.expression),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '= ${item.result}',
+                    style: const TextStyle(
+                      color: Color(0xFF7FB3FF),
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.input),
+              title: const Text('Take expression'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _takeHistoryExpression(item);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.output),
+              title: const Text('Take result'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _takeHistoryResult(item);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.copy_all),
+              title: const Text('Copy'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _showHistoryCopyMenu(item);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: const Text('Share'),
+              onTap: () async {
+                Navigator.pop(sheetContext);
+                final noteText = item.note.trim().isEmpty
+                    ? ''
+                    : '\nNote: ${item.note.trim()}';
+                await Share.share(
+                  '${item.expression} = ${item.result}\n'
+                  '${_formatHistoryTimestamp(item.timestamp)}$noteText',
+                  subject: 'Calculator result',
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.note_alt_outlined),
+              title: Text(item.note.isEmpty ? 'Add note' : 'Edit note'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _editHistoryNote(item);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              title: const Text('Delete', style: TextStyle(color: Colors.redAccent)),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _deleteHistoryItem(item);
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showHistorySheet() {
     showModalBottomSheet(
       context: context,
@@ -619,6 +849,18 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                                     fontSize: 11,
                                   ),
                                 ),
+                                if (item.note.isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'Note: ${item.note}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Color(0xFF93C5FD),
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                             onTap: () {
@@ -629,6 +871,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                               });
                               Navigator.pop(ctx);
                             },
+                            onLongPress: () => _showHistoryItemActions(item),
                           );
                         },
                       ),
