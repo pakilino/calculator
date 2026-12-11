@@ -1155,10 +1155,17 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         _opBtn('+', () => _appendToken('+')),
       ],
       [
-        const Expanded(child: SizedBox.shrink()),
-        const Expanded(child: SizedBox.shrink()),
-        const Expanded(child: SizedBox.shrink()),
+        _calcButton('HIS', _showHistorySheet,
+            bg: const Color(0xFF1E293B),
+            fg: const Color(0xFFBFDBFE),
+            fontSize: 13),
+        _calcButton(_angleUnit.name.toUpperCase(), _cycleAngleUnit,
+            bg: const Color(0xFF1E293B),
+            fg: const Color(0xFFBFDBFE),
+            fontSize: 13),
         _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
+        _calcButton('›', () => setState(() => _scientificMode = true),
+            bg: const Color(0xFF1D4ED8), fontSize: 24),
       ],
     ];
 
@@ -1208,27 +1215,13 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
       ],
     ];
 
-    final navigationControls = _scientificMode
-        ? [
-            const Expanded(child: SizedBox.shrink()),
-            const Expanded(child: SizedBox.shrink()),
-            const Expanded(child: SizedBox.shrink()),
-            _calcButton('‹', () => setState(() => _scientificMode = false),
-                bg: const Color(0xFF1D4ED8), fontSize: 24),
-          ]
-        : [
-            _calcButton('HIS', _showHistorySheet,
-                bg: const Color(0xFF1E293B),
-                fg: const Color(0xFFBFDBFE),
-                fontSize: 13),
-            _calcButton(_angleUnit.name.toUpperCase(), _cycleAngleUnit,
-                bg: const Color(0xFF1E293B),
-                fg: const Color(0xFFBFDBFE),
-                fontSize: 13),
-            const Expanded(child: SizedBox.shrink()),
-            _calcButton('›', () => setState(() => _scientificMode = true),
-                bg: const Color(0xFF1D4ED8), fontSize: 24),
-          ];
+    final scientificNavigationControls = [
+      const Expanded(child: SizedBox.shrink()),
+      const Expanded(child: SizedBox.shrink()),
+      const Expanded(child: SizedBox.shrink()),
+      _calcButton('‹', () => setState(() => _scientificMode = false),
+          bg: const Color(0xFF1D4ED8), fontSize: 24),
+    ];
 
     final rows = _scientificMode ? scientificRows : basicRows;
 
@@ -1236,8 +1229,12 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
       child: Column(
         children: [
-          SizedBox(height: 48, child: Row(children: navigationControls)),
-          const SizedBox(height: 4),
+          if (_scientificMode)
+            SizedBox(
+              height: 48,
+              child: Row(children: scientificNavigationControls),
+            ),
+          if (_scientificMode) const SizedBox(height: 4),
           Expanded(
             child: Column(
               children: [
