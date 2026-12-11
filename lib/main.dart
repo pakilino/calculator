@@ -1183,11 +1183,11 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         _numBtn('2', () => _appendToken('2'),
             onLongPress: () => _appendZeros(2)),
         _numBtn('3', () => _appendToken('3')),
+        _opBtn('−', () => _appendToken('-')),
         _calcButton('√', () => _appendToken('sqrt('),
             bg: const Color(0xFF1E293B),
             fg: const Color(0xFF60A5FA),
             fontSize: 21),
-        Expanded(child: SizedBox.shrink()),
       ],
       [
         _numBtn('0', () => _appendToken('0')),
