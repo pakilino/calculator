@@ -112,7 +112,7 @@ module.exports = async function handler(req, res) {
         const reply = data.candidates?.[0]?.content?.parts
           ?.filter((part) => typeof part.text === 'string')
           .map((part) => part.text)
-          .join('\\n')
+          .join('\n')
           .trim();
 
         if (!reply) {
