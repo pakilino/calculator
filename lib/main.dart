@@ -208,6 +208,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
   final List<_AiChatMessage> _aiMessages = [];
 
   static const String _historyStorageKey = 'scivision_calculation_history';
+  static const int _maxHistoryRecords = 5000;
 
   @override
   void initState() {
@@ -232,19 +233,33 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
               ))
           .where((item) => item.expression.isNotEmpty && item.result.isNotEmpty)
           .toList();
+      // History is stored newest-first, so retaining the first 5,000 keeps
+      // the most recent calculations when loading older saved data.
+      final limitedHistory = restored.take(_maxHistoryRecords).toList();
+      final historyWasTrimmed = restored.length > limitedHistory.length;
       if (!mounted) return;
       setState(() {
         _history
           ..clear()
-          ..addAll(restored);
+          ..addAll(limitedHistory);
       });
+      if (historyWasTrimmed) {
+        await _saveHistory();
+      }
     } catch (_) {
       // Ignore corrupted saved history rather than preventing the calculator
       // from opening.
     }
   }
 
+  void _trimHistory() {
+    if (_history.length > _maxHistoryRecords) {
+      _history.removeRange(_maxHistoryRecords, _history.length);
+    }
+  }
+
   Future<void> _saveHistory() async {
+    _trimHistory();
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = _history
@@ -376,6 +391,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             timestamp: DateTime.now(),
           ),
         );
+        _trimHistory();
       });
       _saveHistory();
     } on MathEvaluationException catch (e) {
@@ -548,9 +564,9 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Calculation History',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                  Text(
+                    'Calculation History (${_history.length})',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                   ),
                   if (_history.isNotEmpty)
                     TextButton(
@@ -583,13 +599,27 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
                               _formatExpressionForDisplay(item.expression),
                               style: const TextStyle(color: Colors.white70),
                             ),
-                            subtitle: Text(
-                              '= ${item.result}',
-                              style: const TextStyle(
-                                color: Color(0xFF7FB3FF),
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '= ${item.result}',
+                                  style: const TextStyle(
+                                    color: Color(0xFF7FB3FF),
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  _formatHistoryTimestamp(item.timestamp),
+                                  style: const TextStyle(
+                                    color: Colors.white38,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
                             ),
                             onTap: () {
                               setState(() {
@@ -678,6 +708,16 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         ),
       ),
     );
+  }
+
+  String _formatHistoryTimestamp(DateTime timestamp) {
+    final local = timestamp.toLocal();
+    final date = '${local.year.toString().padLeft(4, '0')}-'
+        '${local.month.toString().padLeft(2, '0')}-'
+        '${local.day.toString().padLeft(2, '0')}';
+    final time = '${local.hour.toString().padLeft(2, '0')}:'
+        '${local.minute.toString().padLeft(2, '0')}';
+    return '$date  $time';
   }
 
   String _formatExpressionForDisplay(String expression) {
@@ -884,8 +924,8 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
           ]),
           _buttonRow([
             _numBtn('1', () => _appendToken('1')),
-            _numBtn('2', () => _appendToken('2'), secondaryLabel: '00', onLongPress: () => _appendZeros(2)),
-            _numBtn('3', () => _appendToken('3'), secondaryLabel: '000', onLongPress: () => _appendZeros(3)),
+            _numBtn('2', () => _appendToken('2'), onLongPress: () => _appendZeros(2)),
+            _numBtn('3', () => _appendToken('3'), onLongPress: () => _appendZeros(3)),
             _sciBtn('Ans', () => _appendToken('Ans')),
             _opBtn('+', () => _appendToken('+')),
           ]),
