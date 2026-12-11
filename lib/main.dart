@@ -198,6 +198,8 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
 
   AngleUnit _angleUnit = AngleUnit.deg;
   bool _secondMode = false;
+  bool _scientificMode = false;
+  StateSetter? _historySheetSetState;
   bool _hyperbolicMode = false;
   bool _showAiPanel = false;
   bool _aiLoading = false;
@@ -664,27 +666,11 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
   }
 
   Future<void> _deleteHistoryItem(CalculationHistoryItem item) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF171C28),
-        title: const Text('Delete calculation?'),
-        content: const Text('This history record will be permanently deleted.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB91C1C)),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    // Remove the selected record immediately and refresh the open history
+    // sheet without requiring the user to close it.
+    if (!_history.contains(item)) return;
     setState(() => _history.remove(item));
+    _historySheetSetState?.call(() {});
     await _saveHistory();
   }
 
@@ -782,105 +768,100 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
   }
 
   void _showHistorySheet() {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: const Color(0xFF151923),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Calculation History (${_history.length})',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                  ),
-                  if (_history.isNotEmpty)
-                    TextButton(
-                      onPressed: () {
-                        setState(() => _history.clear());
-                        _saveHistory();
-                        Navigator.pop(ctx);
-                      },
-                      child: const Text('Clear'),
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          _historySheetSetState = setSheetState;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SizedBox(
+                height: MediaQuery.of(sheetContext).size.height * 0.72,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Calculation History (${_history.length})',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                     ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: _history.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'No calculations yet.',
-                          style: TextStyle(color: Colors.white54),
-                        ),
-                      )
-                    : ListView.separated(
-                        itemCount: _history.length,
-                        separatorBuilder: (_, __) =>
-                            const Divider(color: Colors.white12),
-                        itemBuilder: (_, index) {
-                          final item = _history[index];
-                          return ListTile(
-                            title: Text(
-                              _formatExpressionForDisplay(item.expression),
-                              style: const TextStyle(color: Colors.white70),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: _history.isEmpty
+                          ? const Center(
+                              child: Text(
+                                'No calculations yet.',
+                                style: TextStyle(color: Colors.white54),
+                              ),
+                            )
+                          : ListView.separated(
+                              itemCount: _history.length,
+                              separatorBuilder: (_, __) =>
+                                  const Divider(color: Colors.white12),
+                              itemBuilder: (_, index) {
+                                final item = _history[index];
+                                return ListTile(
+                                  title: Text(
+                                    _formatExpressionForDisplay(item.expression),
+                                    style: const TextStyle(color: Colors.white70),
+                                  ),
+                                  subtitle: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '= ${item.result}',
+                                        style: const TextStyle(
+                                          color: Color(0xFF7FB3FF),
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        _formatHistoryTimestamp(item.timestamp),
+                                        style: const TextStyle(
+                                          color: Colors.white38,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                      if (item.note.isNotEmpty) ...[
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          'Note: ${item.note}',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Color(0xFF93C5FD),
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  onTap: () {
+                                    setState(() {
+                                      _expression = item.expression;
+                                      _result = item.result;
+                                      _updateLivePreview();
+                                    });
+                                    Navigator.pop(sheetContext);
+                                  },
+                                  onLongPress: () => _showHistoryItemActions(item),
+                                );
+                              },
                             ),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  '= ${item.result}',
-                                  style: const TextStyle(
-                                    color: Color(0xFF7FB3FF),
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  _formatHistoryTimestamp(item.timestamp),
-                                  style: const TextStyle(
-                                    color: Colors.white38,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                                if (item.note.isNotEmpty) ...[
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    'Note: ${item.note}',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Color(0xFF93C5FD),
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            onTap: () {
-                              setState(() {
-                                _expression = item.expression;
-                                _result = item.result;
-                                _updateLivePreview();
-                              });
-                              Navigator.pop(ctx);
-                            },
-                            onLongPress: () => _showHistoryItemActions(item),
-                          );
-                        },
-                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
-    );
+    ).whenComplete(() => _historySheetSetState = null);
   }
 
   @override
@@ -1093,91 +1074,142 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
       padding: const EdgeInsets.all(8),
       child: Column(
         children: [
-          // Memory & Mode Strip
+          // The basic keypad is the default. The arrow reveals the full
+          // scientific keypad while retaining every existing function.
           Row(
             children: [
               _miniKey('MC', onTap: () => _memoryAction('MC')),
               _miniKey('MR', onTap: () => _memoryAction('MR')),
               _miniKey('M+', onTap: () => _memoryAction('M+')),
               _miniKey('M-', onTap: () => _memoryAction('M-')),
-              _miniKey(
-                '2nd',
-                active: _secondMode,
-                onTap: () => setState(() => _secondMode = !_secondMode),
-              ),
-              _miniKey(
-                'HYP',
-                active: _hyperbolicMode,
-                onTap: () => setState(() => _hyperbolicMode = !_hyperbolicMode),
+              if (_scientificMode) ...[
+                _miniKey(
+                  '2nd',
+                  active: _secondMode,
+                  onTap: () => setState(() => _secondMode = !_secondMode),
+                ),
+                _miniKey(
+                  'HYP',
+                  active: _hyperbolicMode,
+                  onTap: () => setState(() => _hyperbolicMode = !_hyperbolicMode),
+                ),
+              ],
+              SizedBox(
+                width: 42,
+                child: IconButton(
+                  tooltip: _scientificMode ? 'Basic calculator' : 'Scientific calculator',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() {
+                    _scientificMode = !_scientificMode;
+                  }),
+                  icon: Icon(
+                    _scientificMode ? Icons.arrow_back_ios_new : Icons.arrow_forward_ios,
+                    color: const Color(0xFF93C5FD),
+                    size: 20,
+                  ),
+                ),
               ),
             ],
           ),
           const SizedBox(height: 6),
-          // Scientific Function Rows
-          _buttonRow([
-            _sciBtn(trigSin.replaceAll('(', ''), () => _appendToken(trigSin)),
-            _sciBtn(trigCos.replaceAll('(', ''), () => _appendToken(trigCos)),
-            _sciBtn(trigTan.replaceAll('(', ''), () => _appendToken(trigTan)),
-            _sciBtn(_secondMode ? '10^x' : 'log',
-                () => _appendToken(_secondMode ? '10^' : 'log(')),
-            _sciBtn(_secondMode ? 'e^x' : 'ln',
-                () => _appendToken(_secondMode ? 'exp(' : 'ln(')),
-          ]),
-          _buttonRow([
-            _sciBtn(_secondMode ? 'x³' : 'x²',
-                () => _appendToken(_secondMode ? '^3' : '^2')),
-            _sciBtn(_secondMode ? '∛x' : '√x',
-                () => _appendToken(_secondMode ? 'cbrt(' : 'sqrt(')),
-            _sciBtn(_secondMode ? 'nPr' : 'nCr',
-                () => _appendToken(_secondMode ? 'nPr(' : 'nCr(')),
-            _sciBtn('x^y', () => _appendToken('^')),
-            _sciBtn('n!', () => _appendToken('!')),
-          ]),
-          _buttonRow([
-            _sciBtn('(', () => _appendToken('(')),
-            _sciBtn(')', () => _appendToken(')')),
-            _sciBtn(',', () => _appendToken(',')),
-            _sciBtn('π', () => _appendToken('π')),
-            _sciBtn(_secondMode ? 'φ' : 'e',
-                () => _appendToken(_secondMode ? 'φ' : 'e')),
-          ]),
-          // Standard Numeric & Operator Pad
-          _buttonRow([
-            _actionBtn('AC', _clearAll, color: const Color(0xFF7F1D1D)),
-            _actionBtn('⌫', _backspace, color: const Color(0xFF283144)),
-            _actionBtn('%', () => _appendToken('%'),
-                color: const Color(0xFF283144)),
-            _actionBtn('mod', () => _appendToken(' mod '),
-                color: const Color(0xFF283144)),
-            _opBtn('÷', () => _appendToken('/')),
-          ]),
-          _buttonRow([
-            _numBtn('7', () => _appendToken('7'), onLongPress: () => _appendZeros(7)),
-            _numBtn('8', () => _appendToken('8'), onLongPress: () => _appendZeros(8)),
-            _numBtn('9', () => _appendToken('9'), onLongPress: () => _appendZeros(9)),
-            _sciBtn('abs', () => _appendToken('abs(')),
-            _opBtn('×', () => _appendToken('*')),
-          ]),
-          _buttonRow([
-            _numBtn('4', () => _appendToken('4'), onLongPress: () => _appendZeros(4)),
-            _numBtn('5', () => _appendToken('5'), onLongPress: () => _appendZeros(5)),
-            _numBtn('6', () => _appendToken('6'), onLongPress: () => _appendZeros(6)),
-            _sciBtn('log₂', () => _appendToken('log2(')),
-            _opBtn('−', () => _appendToken('-')),
-          ]),
-          _buttonRow([
-            _numBtn('1', () => _appendToken('1')),
-            _numBtn('2', () => _appendToken('2'), onLongPress: () => _appendZeros(2)),
-            _numBtn('3', () => _appendToken('3'), onLongPress: () => _appendZeros(3)),
-            _sciBtn('Ans', () => _appendToken('Ans')),
-            _opBtn('+', () => _appendToken('+')),
-          ]),
-          _buttonRow([
-            _numBtn('0', () => _appendToken('0'), flex: 2),
-            _numBtn('.', () => _appendToken('.')),
-            _sciBtn('1/x', () => _appendToken('1/(')),
-            _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
-          ]),
+          if (_scientificMode) ...[
+            // Scientific function rows
+            _buttonRow([
+              _sciBtn(trigSin.replaceAll('(', ''), () => _appendToken(trigSin)),
+              _sciBtn(trigCos.replaceAll('(', ''), () => _appendToken(trigCos)),
+              _sciBtn(trigTan.replaceAll('(', ''), () => _appendToken(trigTan)),
+              _sciBtn(_secondMode ? '10^x' : 'log',
+                  () => _appendToken(_secondMode ? '10^' : 'log(')),
+              _sciBtn(_secondMode ? 'e^x' : 'ln',
+                  () => _appendToken(_secondMode ? 'exp(' : 'ln(')),
+            ]),
+            _buttonRow([
+              _sciBtn(_secondMode ? 'x³' : 'x²',
+                  () => _appendToken(_secondMode ? '^3' : '^2')),
+              _sciBtn(_secondMode ? '∛x' : '√x',
+                  () => _appendToken(_secondMode ? 'cbrt(' : 'sqrt(')),
+              _sciBtn(_secondMode ? 'nPr' : 'nCr',
+                  () => _appendToken(_secondMode ? 'nPr(' : 'nCr(')),
+              _sciBtn('x^y', () => _appendToken('^')),
+              _sciBtn('n!', () => _appendToken('!')),
+            ]),
+            _buttonRow([
+              _sciBtn('(', () => _appendToken('(')),
+              _sciBtn(')', () => _appendToken(')')),
+              _sciBtn(',', () => _appendToken(',')),
+              _sciBtn('π', () => _appendToken('π')),
+              _sciBtn(_secondMode ? 'φ' : 'e',
+                  () => _appendToken(_secondMode ? 'φ' : 'e')),
+            ]),
+            _buttonRow([
+              _actionBtn('AC', _clearAll, color: const Color(0xFF7F1D1D)),
+              _actionBtn('⌫', _backspace, color: const Color(0xFF283144)),
+              _actionBtn('%', () => _appendToken('%'),
+                  color: const Color(0xFF283144)),
+              _actionBtn('mod', () => _appendToken(' mod '),
+                  color: const Color(0xFF283144)),
+              _opBtn('÷', () => _appendToken('/')),
+            ]),
+            _buttonRow([
+              _numBtn('7', () => _appendToken('7'), onLongPress: () => _appendZeros(7)),
+              _numBtn('8', () => _appendToken('8'), onLongPress: () => _appendZeros(8)),
+              _numBtn('9', () => _appendToken('9'), onLongPress: () => _appendZeros(9)),
+              _sciBtn('abs', () => _appendToken('abs(')),
+              _opBtn('×', () => _appendToken('*')),
+            ]),
+            _buttonRow([
+              _numBtn('4', () => _appendToken('4'), onLongPress: () => _appendZeros(4)),
+              _numBtn('5', () => _appendToken('5'), onLongPress: () => _appendZeros(5)),
+              _numBtn('6', () => _appendToken('6'), onLongPress: () => _appendZeros(6)),
+              _sciBtn('log₂', () => _appendToken('log2(')),
+              _opBtn('−', () => _appendToken('-')),
+            ]),
+            _buttonRow([
+              _numBtn('1', () => _appendToken('1')),
+              _numBtn('2', () => _appendToken('2'), onLongPress: () => _appendZeros(2)),
+              _numBtn('3', () => _appendToken('3'), onLongPress: () => _appendZeros(3)),
+              _sciBtn('Ans', () => _appendToken('Ans')),
+              _opBtn('+', () => _appendToken('+')),
+            ]),
+            _buttonRow([
+              _numBtn('0', () => _appendToken('0'), flex: 2),
+              _numBtn('.', () => _appendToken('.')),
+              _sciBtn('1/x', () => _appendToken('1/(')),
+              _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
+            ]),
+          ] else ...[
+            // Basic calculator: familiar four-column number/operator layout.
+            _buttonRow([
+              _actionBtn('AC', _clearAll, color: const Color(0xFF7F1D1D)),
+              _actionBtn('⌫', _backspace, color: const Color(0xFF283144)),
+              _actionBtn('%', () => _appendToken('%'),
+                  color: const Color(0xFF283144)),
+              _opBtn('÷', () => _appendToken('/')),
+            ]),
+            _buttonRow([
+              _numBtn('7', () => _appendToken('7'), onLongPress: () => _appendZeros(7)),
+              _numBtn('8', () => _appendToken('8'), onLongPress: () => _appendZeros(8)),
+              _numBtn('9', () => _appendToken('9'), onLongPress: () => _appendZeros(9)),
+              _opBtn('×', () => _appendToken('*')),
+            ]),
+            _buttonRow([
+              _numBtn('4', () => _appendToken('4'), onLongPress: () => _appendZeros(4)),
+              _numBtn('5', () => _appendToken('5'), onLongPress: () => _appendZeros(5)),
+              _numBtn('6', () => _appendToken('6'), onLongPress: () => _appendZeros(6)),
+              _opBtn('−', () => _appendToken('-')),
+            ]),
+            _buttonRow([
+              _numBtn('1', () => _appendToken('1')),
+              _numBtn('2', () => _appendToken('2'), onLongPress: () => _appendZeros(2)),
+              _numBtn('3', () => _appendToken('3'), onLongPress: () => _appendZeros(3)),
+              _opBtn('+', () => _appendToken('+')),
+            ]),
+            _buttonRow([
+              _numBtn('0', () => _appendToken('0'), flex: 2),
+              _numBtn('.', () => _appendToken('.')),
+              _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
+            ]),
+          ],
         ],
       ),
     );
