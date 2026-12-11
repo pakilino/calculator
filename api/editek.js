@@ -80,7 +80,13 @@ module.exports = async function handler(req, res) {
           status: upstream.status,
           reason: String(data.error?.message || 'No provider message').slice(0, 220)
         });
-        return sendError(res, 502, 'I could not create that image right now. Please try again later.');
+        if (upstream.status === 429) {
+          return sendError(res, 429, 'Image generation has reached its current Google AI usage limit. Text chat is still available; please try image generation again after the limit resets.');
+        }
+        if (upstream.status === 403) {
+          return sendError(res, 503, 'Google AI has not currently authorized image generation for this service. Text chat is still available.');
+        }
+        return sendError(res, 502, 'Image generation is temporarily unavailable. Please try again later.');
       }
       const parts = data.candidates?.[0]?.content?.parts || [];
       const imagePart = parts.find((part) =>
