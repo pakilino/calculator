@@ -37,11 +37,6 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    return sendError(res, 503, 'The AI service is not configured. Please try again later.');
-  }
-
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
   if (!prompt) return sendError(res, 400, 'Enter a message.');
@@ -49,71 +44,16 @@ module.exports = async function handler(req, res) {
     return sendError(res, 413, 'The conversation is too long. Please start a new chat.');
   }
 
-  // Route explicit drawing/image requests to Gemini's image-generation model.
-  const wantsImage = /\b(draw|generate|create|make|illustrate|paint)\b/i.test(prompt)
-    && !/\b(how to draw|how do i draw|how can i draw|steps to draw)\b/i.test(prompt);
+  // Image generation is intentionally disabled for this release.
+  const wantsImage = /\\b(draw|generate|create|make|illustrate|paint|render|visualize)\\b/i.test(prompt)
+    && !/\\b(how to draw|how do i draw|how can i draw|steps to draw)\\b/i.test(prompt);
   if (wantsImage) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 52000);
-    try {
-      const upstream = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-          },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: {
-              responseModalities: ['TEXT', 'IMAGE'],
-              imageConfig: { aspectRatio: '1:1', imageSize: '1K' }
-            }
-          }),
-          signal: controller.signal
-        }
-      );
-      const data = await upstream.json().catch(() => ({}));
-      if (!upstream.ok) {
-        console.warn('EDITEK image generation failed:', {
-          status: upstream.status,
-          reason: String(data.error?.message || 'No provider message').slice(0, 220)
-        });
-        if (upstream.status === 429) {
-          return sendError(res, 429, 'Image generation has reached its current Google AI usage limit. Text chat is still available; please try image generation again after the limit resets.');
-        }
-        if (upstream.status === 403) {
-          return sendError(res, 503, 'Google AI has not currently authorized image generation for this service. Text chat is still available.');
-        }
-        return sendError(res, 502, 'Image generation is temporarily unavailable. Please try again later.');
-      }
-      const parts = data.candidates?.[0]?.content?.parts || [];
-      const imagePart = parts.find((part) =>
-        typeof part.inlineData?.data === 'string' &&
-        typeof part.inlineData?.mimeType === 'string'
-      );
-      const imageText = parts.filter((part) => typeof part.text === 'string')
-        .map((part) => part.text).join('\n').trim();
-      if (!imagePart) {
-        console.warn('EDITEK image model returned no image:', {
-          finishReason: data.candidates?.[0]?.finishReason || 'unknown',
-          promptFeedback: data.promptFeedback?.blockReason || null
-        });
-        return sendError(res, 502, 'The image could not be generated. Please try a different description.');
-      }
-      return res.status(200).json({
-        summary: imageText || 'Here is the image you requested.',
-        imageBase64: imagePart.inlineData.data,
-        mimeType: imagePart.inlineData.mimeType,
-        model_used: 'gemini-3.1-flash-image'
-      });
-    } catch (error) {
-      console.warn('EDITEK image request interrupted:', error?.name || 'Error');
-      return sendError(res, 502, 'Image creation took too long or the service was unavailable. Please try again.');
-    } finally {
-      clearTimeout(timer);
-    }
+    return res.status(200).json({ summary: 'This feature is not yet available' });
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return sendError(res, 503, 'The AI service is not configured. Please try again later.');
   }
 
   const deadline = Date.now() + TOTAL_UPSTREAM_BUDGET_MS;
