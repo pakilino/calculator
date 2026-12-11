@@ -970,7 +970,723 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
       RegExp(r'\d+(?:\.\d*)?(?:[eE][+-]?\d+)?'),
       (match) {
         final number = match.group(0)!;
-        final exponentMatch = RegExp(r'([eE][+-]?\d+)$').firstMatch(number);
+        final exponentMatch = RegExp(r'([eE][+-]?\d+)
+  }
+
+  void _copySelectedDisplayText(
+    String source,
+    TextSelection selection,
+    SelectionChangedCause? cause,
+  ) {
+    if (cause != SelectionChangedCause.longPress || selection.isCollapsed) {
+      return;
+    }
+    final start = selection.start.clamp(0, source.length).toInt();
+    final end = selection.end.clamp(0, source.length).toInt();
+    if (start >= end) return;
+    Clipboard.setData(ClipboardData(text: source.substring(start, end)));
+  }
+
+  Widget _buildDisplay() {
+    final expressionText =
+        _expression.isEmpty ? '0' : _formatExpressionForDisplay(_expression);
+    final answerText = _errorText ?? _result;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      color: const Color(0xFF10141E),
+      child: Column(
+        children: [
+          // Larger expression display. Long-press selects and copies text.
+          Container(
+            width: double.infinity,
+            height: 100,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF171E2B),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white12),
+            ),
+            alignment: Alignment.bottomRight,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              reverse: true,
+              child: SelectableText(
+                expressionText,
+                onSelectionChanged: (selection, cause) =>
+                    _copySelectedDisplayText(expressionText, selection, cause),
+                style: TextStyle(
+                  fontSize: 24,
+                  color: _expression.isEmpty ? Colors.white38 : Colors.white,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          // Smaller, separate answer display.
+          Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(minHeight: 62),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0B1020),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white10),
+            ),
+            child: Row(
+              children: [
+                if (_errorText != null)
+                  TextButton.icon(
+                    onPressed: () => _sendAiPrompt(
+                      'Why did "$_expression" fail with error "$_errorText", and how can I fix it?',
+                    ),
+                    icon: const Icon(Icons.auto_awesome, size: 15),
+                    label: const Text('Ask AI'),
+                  )
+                else if (_expression.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () => _sendAiPrompt(
+                      'Explain step-by-step how to evaluate: $_expression',
+                    ),
+                    icon: const Icon(Icons.auto_awesome, size: 15),
+                    label: const Text('Explain'),
+                  ),
+                const Spacer(),
+                Flexible(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    reverse: true,
+                    child: SelectableText(
+                      answerText,
+                      onSelectionChanged: (selection, cause) =>
+                          _copySelectedDisplayText(answerText, selection, cause),
+                      style: TextStyle(
+                        fontSize: _errorText != null ? 16 : 30,
+                        fontWeight: FontWeight.w600,
+                        color: _errorText != null
+                            ? const Color(0xFFFF6B6B)
+                            : Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_livePreview.isNotEmpty && _errorText == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                _livePreview,
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: Color(0xFF7FB3FF),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKeypad() {
+    final trigSin = _hyperbolicMode
+        ? (_secondMode ? 'asinh(' : 'sinh(')
+        : (_secondMode ? 'asin(' : 'sin(');
+    final trigCos = _hyperbolicMode
+        ? (_secondMode ? 'acosh(' : 'cosh(')
+        : (_secondMode ? 'acos(' : 'cos(');
+    final trigTan = _hyperbolicMode
+        ? (_secondMode ? 'atanh(' : 'tanh(')
+        : (_secondMode ? 'atan(' : 'tan(');
+
+    final basicRows = <List<Widget>>[
+      [
+        _actionBtn('AC', _clearAll, color: const Color(0xFF7F1D1D)),
+        _actionBtn('X', _backspace, color: const Color(0xFF283144)),
+        _actionBtn('%', () => _appendToken('%'),
+            color: const Color(0xFF283144)),
+        _opBtn('÷', () => _appendToken('/')),
+      ],
+      [
+        _numBtn('7', () => _appendToken('7'),
+            onLongPress: () => _appendZeros(7)),
+        _numBtn('8', () => _appendToken('8'),
+            onLongPress: () => _appendZeros(8)),
+        _numBtn('9', () => _appendToken('9'),
+            onLongPress: () => _appendZeros(9)),
+        _opBtn('×', () => _appendToken('*')),
+      ],
+      [
+        _numBtn('4', () => _appendToken('4'),
+            onLongPress: () => _appendZeros(4)),
+        _numBtn('5', () => _appendToken('5'),
+            onLongPress: () => _appendZeros(5)),
+        _numBtn('6', () => _appendToken('6'),
+            onLongPress: () => _appendZeros(6)),
+        _opBtn('−', () => _appendToken('-')),
+      ],
+      [
+        _numBtn('1', () => _appendToken('1')),
+        _numBtn('2', () => _appendToken('2'),
+            onLongPress: () => _appendZeros(2)),
+        _numBtn('3', () => _appendToken('3'),
+            onLongPress: () => _appendZeros(3)),
+        _opBtn('+', () => _appendToken('+')),
+      ],
+      [
+        _opBtn('(', () => _appendToken('(')),
+        _opBtn(')', () => _appendToken(')')),
+        _numBtn('0', () => _appendToken('0')),
+        _numBtn('.', () => _appendToken('.')),
+      ],
+      [
+        _actionBtn('=', _evaluate, color: const Color(0xFF2563EB)),
+      ],
+    ];
+
+    final scientificRows = <List<Widget>>[
+      [
+        _sciBtn(_secondMode ? '2nd ✓' : '2nd',
+            () => setState(() => _secondMode = !_secondMode)),
+        _sciBtn(_hyperbolicMode ? 'HYP ✓' : 'HYP',
+            () => setState(() => _hyperbolicMode = !_hyperbolicMode)),
+        _sciBtn(trigSin.replaceAll('(', ''), () => _appendToken(trigSin)),
+        _sciBtn(trigCos.replaceAll('(', ''), () => _appendToken(trigCos)),
+        _sciBtn(trigTan.replaceAll('(', ''), () => _appendToken(trigTan)),
+      ],
+      [
+        _sciBtn(_secondMode ? '10^x' : 'log',
+            () => _appendToken(_secondMode ? '10^' : 'log(')),
+        _sciBtn(_secondMode ? 'e^x' : 'ln',
+            () => _appendToken(_secondMode ? 'exp(' : 'ln(')),
+        _sciBtn(_secondMode ? 'x³' : 'x²',
+            () => _appendToken(_secondMode ? '^3' : '^2')),
+        _sciBtn(_secondMode ? '∛x' : '√x',
+            () => _appendToken(_secondMode ? 'cbrt(' : 'sqrt(')),
+        _sciBtn(_secondMode ? 'nPr' : 'nCr',
+            () => _appendToken(_secondMode ? 'nPr(' : 'nCr(')),
+      ],
+      [
+        _sciBtn('x^y', () => _appendToken('^')),
+        _sciBtn('n!', () => _appendToken('!')),
+        _sciBtn('(', () => _appendToken('(')),
+        _sciBtn(')', () => _appendToken(')')),
+        _sciBtn(',', () => _appendToken(',')),
+      ],
+      [
+        _sciBtn('π', () => _appendToken('π')),
+        _sciBtn(_secondMode ? 'φ' : 'e',
+            () => _appendToken(_secondMode ? 'φ' : 'e')),
+        _sciBtn('mod', () => _appendToken(' mod ')),
+        _sciBtn('abs', () => _appendToken('abs(')),
+        _sciBtn('log₂', () => _appendToken('log2(')),
+      ],
+      [
+        _sciBtn('Ans', () => _appendToken('Ans')),
+        _sciBtn('1/x', () => _appendToken('1/(')),
+        _sciBtn('sin⁻¹', () => _appendToken('asin(')),
+        _sciBtn('cos⁻¹', () => _appendToken('acos(')),
+        _sciBtn('tan⁻¹', () => _appendToken('atan(')),
+      ],
+    ];
+
+    final rows = _scientificMode ? scientificRows : basicRows;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 4, 4, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              children: [
+                for (final row in rows) _buttonRow(row),
+              ],
+            ),
+          ),
+          // A single side arrow switches between two mutually exclusive,
+          // full-area keypads. The calculator expression remains untouched.
+          SizedBox(
+            width: 38,
+            child: Center(
+              child: IconButton(
+                tooltip: _scientificMode
+                    ? 'Show basic keypad'
+                    : 'Show scientific keypad',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() {
+                  _scientificMode = !_scientificMode;
+                }),
+                icon: Icon(
+                  _scientificMode
+                      ? Icons.arrow_back_ios_new
+                      : Icons.arrow_forward_ios,
+                  color: const Color(0xFF93C5FD),
+                  size: 22,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAiPanel() {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+          child: Row(
+            children: [
+              const Icon(Icons.auto_awesome, size: 18, color: Color(0xFF93C5FD)),
+              const SizedBox(width: 8),
+              const Text('AI model', style: TextStyle(color: Colors.white70)),
+              const Spacer(),
+              DropdownButton<String>(
+                value: _aiModelMode,
+                dropdownColor: const Color(0xFF171C28),
+                underline: const SizedBox.shrink(),
+                items: const [
+                  DropdownMenuItem(value: 'auto', child: Text('Auto')),
+                  DropdownMenuItem(value: 'gemini-3.1-flash-lite', child: Text('Gemini 3.1 Flash-Lite')),
+                  DropdownMenuItem(value: 'gemini-3.5-flash', child: Text('Gemini 3.5 Flash')),
+                ],
+                onChanged: _aiLoading
+                    ? null
+                    : (value) {
+                        if (value != null) setState(() => _aiModelMode = value);
+                      },
+              ),
+            ],
+          ),
+        ),
+        // Quick Action Chips
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              _aiChip('Explain current', () {
+                final expr = _expression.isEmpty ? _result : _expression;
+                _sendAiPrompt('Explain step-by-step: $expr');
+              }),
+              _aiChip('Compound interest', () {
+                _sendAiPrompt(
+                  'Calculate compound interest on \$5000 at 6.5% compounded monthly for 8 years',
+                );
+              }),
+              _aiChip('Projectile range', () {
+                _sendAiPrompt(
+                  'Find the horizontal range of a projectile launched at 45 m/s at 35 degrees (g = 9.81 m/s^2)',
+                );
+              }),
+              _aiChip('Quadratic roots', () {
+                _sendAiPrompt('Solve 2x^2 - 7x + 3 = 0 step by step');
+              }),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _aiMessages.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'Ask a question or attach a photo of a printed or handwritten problem. AI-generated formulas can be loaded directly into the calculator.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white60, height: 1.4),
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  controller: _aiScrollController,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  itemCount: _aiMessages.length,
+                  itemBuilder: (_, idx) {
+                    final msg = _aiMessages[idx];
+                    return _buildAiBubble(msg);
+                  },
+                ),
+        ),
+        if (_aiLoading)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
+        if (_pendingImageBytes != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF171C28),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white12),
+              ),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.memory(
+                      _pendingImageBytes!,
+                      width: 52,
+                      height: 52,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _pendingImageName ?? 'Question image attached',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove image',
+                    onPressed: _aiLoading
+                        ? null
+                        : () => setState(() {
+                              _pendingImageBytes = null;
+                              _pendingImageName = null;
+                              _pendingImageMimeType = null;
+                            }),
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 12, 12),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Choose question image',
+                onPressed: _aiLoading ? null : () => _pickQuestionImage(ImageSource.gallery),
+                icon: const Icon(Icons.image_outlined, color: Color(0xFF93C5FD)),
+              ),
+              IconButton(
+                tooltip: 'Take a photo',
+                onPressed: _aiLoading ? null : () => _pickQuestionImage(ImageSource.camera),
+                icon: const Icon(Icons.camera_alt_outlined, color: Color(0xFF93C5FD)),
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _aiPromptController,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _sendAiPrompt(),
+                  decoration: InputDecoration(
+                    hintText: 'Ask a question or attach a photo...',
+                    filled: true,
+                    fillColor: const Color(0xFF171C28),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              IconButton.filled(
+                onPressed: _aiLoading ? null : () => _sendAiPrompt(),
+                icon: const Icon(Icons.send_rounded),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAiBubble(_AiChatMessage msg) {
+    final bg = msg.isUser
+        ? const Color(0xFF1D4ED8)
+        : msg.isError
+            ? const Color(0xFF4C1D24)
+            : const Color(0xFF171C28);
+
+    return Align(
+      alignment: msg.isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.all(12),
+        constraints: const BoxConstraints(maxWidth: 520),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SelectableText(
+              msg.text,
+              style: const TextStyle(fontSize: 14, height: 1.4),
+            ),
+            if (msg.structured != null && msg.structured!.steps.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ...msg.structured!.steps.asMap().entries.map(
+                    (e) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        '${e.key + 1}. ${e.value}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ),
+            ],
+            if (msg.structured?.answerNote != null &&
+                msg.structured!.answerNote!.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Note: ${msg.structured!.answerNote}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF93C5FD),
+                ),
+              ),
+            ],
+            if (msg.structured?.executableExpression != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0E131D),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        msg.structured!.executableExpression!,
+                        style: const TextStyle(
+                          fontFamily: 'monospace',
+                          color: Color(0xFF6EE7B7),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonal(
+                      onPressed: () => _loadAiExpression(
+                        msg.structured!.executableExpression!,
+                      ),
+                      child: const Text('Calculate'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _aiChip(String label, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ActionChip(
+        label: Text(label, style: const TextStyle(fontSize: 12)),
+        onPressed: onTap,
+      ),
+    );
+  }
+
+  Widget _miniKey(String label, {bool active = false, VoidCallback? onTap}) {
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: active
+                  ? const Color(0xFF2563EB)
+                  : const Color(0xFF171C28),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: active ? Colors.white : Colors.white70,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buttonRow(List<Widget> children) {
+    return Expanded(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+
+  Widget _calcButton(
+    String label,
+    VoidCallback onTap, {
+    required Color bg,
+    Color fg = Colors.white,
+    int flex = 1,
+    double fontSize = 16,
+    String? secondaryLabel,
+    VoidCallback? onLongPress,
+  }) {
+    return Expanded(
+      flex: flex,
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            onLongPress: onLongPress == null
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    onLongPress();
+                  },
+            child: Center(
+              child: secondaryLabel == null
+                  ? Text(
+                      label,
+                      style: TextStyle(
+                        color: fg,
+                        fontSize: fontSize,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          label,
+                          style: TextStyle(
+                            color: fg,
+                            fontSize: fontSize,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          secondaryLabel,
+                          style: TextStyle(
+                            color: fg.withOpacity(0.72),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _numBtn(
+    String label,
+    VoidCallback onTap, {
+    int flex = 1,
+    String? secondaryLabel,
+    VoidCallback? onLongPress,
+  }) =>
+      _calcButton(
+        label,
+        onTap,
+        bg: const Color(0xFF1C2230),
+        fontSize: 20,
+        flex: flex,
+        secondaryLabel: secondaryLabel,
+        onLongPress: onLongPress,
+      );
+
+  Widget _sciBtn(String label, VoidCallback onTap) => _calcButton(
+        label,
+        onTap,
+        bg: const Color(0xFF141824),
+        fg: const Color(0xFFA5B4FC),
+        fontSize: 14,
+      );
+
+  Widget _opBtn(String label, VoidCallback onTap) => _calcButton(
+        label,
+        onTap,
+        bg: const Color(0xFF1E293B),
+        fg: const Color(0xFF60A5FA),
+        fontSize: 21,
+      );
+
+  Widget _actionBtn(String label, VoidCallback onTap, {required Color color}) =>
+      _calcButton(label, onTap, bg: color, fontSize: 18);
+}
+
+class _TopBadgeButton extends StatelessWidget {
+  final String label;
+  final bool active;
+  final Color color;
+  final VoidCallback? onTap;
+
+  const _TopBadgeButton({
+    required this.label,
+    required this.active,
+    this.color = const Color(0xFF60A5FA),
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: color.withAlpha(38),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withAlpha(140)),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
+        ),
+      ),
+    );
+  }
+}
+).firstMatch(number);
         final exponent = exponentMatch?.group(0) ?? '';
         final mantissa = exponent.isEmpty
             ? number
@@ -985,7 +1701,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         final grouped = integerPart.replaceAllMapped(
           RegExp(r'\B(?=(\d{3})+(?!\d))'),
           (_) => ',',
-        );
+        ).replaceAll('*', '×');
         return '$grouped$decimalPart$exponent';
       },
     );
