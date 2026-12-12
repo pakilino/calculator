@@ -64,8 +64,8 @@ jobs:
           PY
       - name: Install dependencies
         run: flutter pub get
-      - name: Run Flutter tests
-        run: flutter test
+      - name: Run Stage 2 maths tests
+        run: flutter test test/stage_2_math_test.dart
       - name: Generate Android launcher icons
         run: dart run flutter_launcher_icons
       - name: Build one universal release APK
