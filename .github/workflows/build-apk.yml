@@ -16,7 +16,9 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Run Flutter tests\n        run: flutter test\n      - name: Generate Android platform project
+      - name: Run Flutter tests
+        run: flutter test
+      - name: Generate Android platform project
         run: flutter create --platforms=android --project-name scivision_ai --org com.edtechsolutions .
       - name: Set Android 8.0 minimum and generate branded icon
         run: |
