@@ -46,7 +46,7 @@ class GeminiAiService {
 
   const GeminiAiService();
 
-  Future<AiMathResponse> solveOrExplain({
+  Future<AiMathResponse> solve({
     required String prompt,
     required String currentExpression,
     required String currentResult,
