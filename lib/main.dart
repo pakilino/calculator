@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
 import 'engine/scientific_math_engine.dart';
+import 'engine/calculus_engine.dart';
 import 'services/gemini_ai_service.dart';
 import 'screens/graph_plot_screen.dart';
 
@@ -184,6 +185,7 @@ class CalculatorHomePage extends StatefulWidget {
 
 class _CalculatorHomePageState extends State<CalculatorHomePage> {
   final ScientificMathEngine _engine = ScientificMathEngine();
+  final CalculusEngine _calculus = CalculusEngine();
   final TextEditingController _aiPromptController = TextEditingController();
   final ScrollController _aiScrollController = ScrollController();
   final ImagePicker _imagePicker = ImagePicker();
@@ -339,6 +341,8 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         'atan(',
         'sqrt(',
         'cbrt(',
+        'logbase(',
+        'round(',
         'log2(',
         'sin(',
         'cos(',
@@ -426,6 +430,124 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
       setState(() {
         _errorText = e.message;
       });
+    }
+  }
+
+  Future<void> _showCalculusTool(String operation) async {
+    final expressionController = TextEditingController(
+      text: _expression.isEmpty ? 'x^2 + 3x' : _expression,
+    );
+    final variableController = TextEditingController(text: 'x');
+    final lowerController = TextEditingController(text: '0');
+    final upperController = TextEditingController(text: '1');
+    String? error;
+
+    try {
+      final output = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: const Color(0xFF171C28),
+          title: Text(
+            operation == 'differentiate'
+                ? 'Differentiate'
+                : operation == 'integrate'
+                    ? 'Indefinite integration'
+                    : 'Definite integration',
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: expressionController,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Polynomial expression',
+                    hintText: 'e.g. x^2 + 3x + 2',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: variableController,
+                  decoration: const InputDecoration(labelText: 'Variable'),
+                ),
+                if (operation == 'definite') ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: lowerController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                    decoration: const InputDecoration(labelText: 'Lower limit'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: upperController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                    decoration: const InputDecoration(labelText: 'Upper limit'),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                const Text(
+                  'Supports polynomials using +, −, ×, division by constants, parentheses and whole-number powers.',
+                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                try {
+                  final expression = expressionController.text.trim();
+                  final variable = variableController.text.trim();
+                  if (expression.isEmpty) throw const FormatException('Enter an expression');
+                  final String result;
+                  if (operation == 'differentiate') {
+                    result = _calculus.differentiate(expression, variable: variable);
+                  } else if (operation == 'integrate') {
+                    result = _calculus.integrate(expression, variable: variable);
+                  } else {
+                    final lower = double.parse(lowerController.text.trim());
+                    final upper = double.parse(upperController.text.trim());
+                    result = ScientificMathEngine.formatNumber(
+                      _calculus.definiteIntegral(expression, lower, upper, variable: variable),
+                    );
+                  }
+                  Navigator.pop(dialogContext, result);
+                } catch (exception) {
+                  error = exception.toString().replaceFirst('FormatException: ', '');
+                  Navigator.pop(dialogContext);
+                }
+              },
+              child: const Text('Calculate'),
+            ),
+          ],
+        ),
+      );
+      if (output != null && mounted) {
+        setState(() {
+          if (operation == 'definite') {
+            _result = output;
+            _ans = double.tryParse(output.replaceAll(',', '')) ?? _ans;
+            _livePreview = '';
+          } else {
+            _expression = output;
+            _result = '0';
+            _livePreview = '';
+          }
+          _errorText = null;
+        });
+      } else if (error != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error!)));
+      }
+    } finally {
+      expressionController.dispose();
+      variableController.dispose();
+      lowerController.dispose();
+      upperController.dispose();
     }
   }
 
@@ -1234,7 +1356,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             () => _appendToken(_secondMode ? 'φ' : 'e')),
         _sciBtn('mod', () => _appendToken(' mod ')),
         _sciBtn('abs', () => _appendToken('abs(')),
-        _sciBtn('log₂', () => _appendToken('log2(')),
+        _sciBtn('logₐ', () => _appendToken('logbase(')),
       ],
       [
         _sciBtn('Ans', () => _appendToken('Ans')),
@@ -1242,6 +1364,13 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         _sciBtn('cos⁻¹', () => _appendToken('acos(')),
         _sciBtn('tan⁻¹', () => _appendToken('atan(')),
         _sciBtn('1/x', () => _appendToken('1/(')),
+      ],
+      [
+        _sciBtn('round', () => _appendToken('round(')),
+        _sciBtn('d/dx', () => _showCalculusTool('differentiate')),
+        _sciBtn('∫', () => _showCalculusTool('integrate')),
+        _sciBtn('∫ₐᵇ', () => _showCalculusTool('definite')),
+        _sciBtn('xⁿ', () => _appendToken('^')),
       ],
     ];
 
