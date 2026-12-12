@@ -3,7 +3,7 @@ name: Build SciVision AI Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master, next-version-stage-1-display-keypad, next-version-stage-2-mathematics ]
+    branches: [ main, master, next-version-stage-1-display-keypad, next-version-stage-2-mathematics, next-version-stage-3-algebra-ai ]
 
 jobs:
   build:
@@ -64,7 +64,7 @@ jobs:
           PY
       - name: Install dependencies
         run: flutter pub get
-      - name: Run Stage 2 maths tests
+      - name: Run Stage 2 and Stage 3 maths tests
         run: flutter test test/stage_2_math_test.dart
       - name: Generate Android launcher icons
         run: dart run flutter_launcher_icons

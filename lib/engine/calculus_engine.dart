@@ -42,6 +42,53 @@ class CalculusEngine {
     return antiderivative(upper) - antiderivative(lower);
   }
 
+  /// Solves a single-variable linear or quadratic polynomial equation.
+  /// Examples: 2x + 5 = 15, x^2 - 5x + 6 = 0.
+  String solveEquation(String equation, {String variable = 'x'}) {
+    final parts = equation.split('=');
+    if (parts.length != 2 || parts.any((part) => part.trim().isEmpty)) {
+      throw const FormatException('Enter one complete equation containing exactly one = sign');
+    }
+    final left = _PolynomialParser(parts[0], variable).parse();
+    final right = _PolynomialParser(parts[1], variable).parse();
+    final difference = left - right;
+    final terms = difference.terms;
+    final degree = terms.keys.fold<int>(0, (current, power) => power > current ? power : current);
+    final a = terms[2] ?? 0.0;
+    final b = terms[1] ?? 0.0;
+    final c = terms[0] ?? 0.0;
+
+    if (degree == 0) {
+      if (c.abs() < 1e-10) return 'All real numbers are solutions';
+      return 'No solution';
+    }
+    if (degree == 1) {
+      if (b.abs() < 1e-12) return 'No solution';
+      return '$variable = ${_number(-c / b)}';
+    }
+    if (degree == 2) {
+      if (a.abs() < 1e-12) {
+        if (b.abs() < 1e-12) return c.abs() < 1e-10
+            ? 'All real numbers are solutions'
+            : 'No solution';
+        return '$variable = ${_number(-c / b)}';
+      }
+      final discriminant = b * b - 4 * a * c;
+      if (discriminant < -1e-10) {
+        return 'No real solutions';
+      }
+      if (discriminant.abs() <= 1e-10) {
+        return '$variable = ${_number(-b / (2 * a))}';
+      }
+      final root = math.sqrt(discriminant);
+      final first = (-b - root) / (2 * a);
+      final second = (-b + root) / (2 * a);
+      final roots = [first, second]..sort();
+      return '$variable = ${_number(roots[0])}, $variable = ${_number(roots[1])}';
+    }
+    throw const FormatException('This solver currently supports linear and quadratic equations only');
+  }
+
   String _format(Map<int, double> terms, String variable) {
     final keys = terms.keys.toList()..sort((a, b) => b.compareTo(a));
     final parts = <String>[];

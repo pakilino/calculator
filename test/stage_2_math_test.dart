@@ -39,4 +39,32 @@ void main() {
       );
     });
   });
+
+  group('Algebraic equation solver', () {
+    final calculus = CalculusEngine();
+
+    test('solves a linear equation', () {
+      expect(calculus.solveEquation('2x + 5 = 15'), 'x = 5');
+    });
+
+    test('solves a quadratic equation with two real roots', () {
+      expect(calculus.solveEquation('x^2 - 5x + 6 = 0'), 'x = 2, x = 3');
+    });
+
+    test('handles a repeated quadratic root', () {
+      expect(calculus.solveEquation('x^2 - 4x + 4 = 0'), 'x = 2');
+    });
+
+    test('reports no real roots for a negative discriminant', () {
+      expect(calculus.solveEquation('x^2 + 1 = 0'), 'No real solutions');
+    });
+
+    test('rejects equations above quadratic degree', () {
+      expect(
+        () => calculus.solveEquation('x^3 - 1 = 0'),
+        throwsA(isA<FormatException>()),
+      );
+    });
+  });
+
 }
