@@ -205,7 +205,6 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
   bool _hyperbolicMode = false;
   bool _showAiPanel = false;
   bool _aiLoading = false;
-  String _aiModelMode = 'auto';
 
   double _ans = 0.0;
   double _memory = 0.0;
@@ -433,6 +432,79 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     }
   }
 
+  Future<void> _showEquationSolver() async {
+    final equationController = TextEditingController(
+      text: _expression.contains('=') ? _expression : '2x + 5 = 15',
+    );
+    String? error;
+
+    try {
+      final output = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: const Color(0xFF171C28),
+          title: const Text('Algebraic equation solver'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: equationController,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'Equation',
+                  hintText: 'e.g. 2x + 5 = 15',
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Solves linear and quadratic equations in one variable.',
+                style: TextStyle(color: Colors.white60, fontSize: 12),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                try {
+                  final equation = equationController.text.trim();
+                  if (equation.isEmpty) {
+                    throw const FormatException('Enter an equation');
+                  }
+                  Navigator.pop(
+                    dialogContext,
+                    _calculus.solveEquation(equation),
+                  );
+                } catch (exception) {
+                  error = exception.toString().replaceFirst('FormatException: ', '');
+                  Navigator.pop(dialogContext);
+                }
+              },
+              child: const Text('Solve'),
+            ),
+          ],
+        ),
+      );
+      if (output != null && mounted) {
+        setState(() {
+          _expression = equationController.text.trim();
+          _result = output;
+          _livePreview = '';
+          _errorText = null;
+        });
+      } else if (error != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error!)),
+        );
+      }
+    } finally {
+      equationController.dispose();
+    }
+  }
+
   Future<void> _showCalculusTool(String operation) async {
     final expressionController = TextEditingController(
       text: _expression.isEmpty ? 'x^2 + 3x' : _expression,
@@ -588,7 +660,7 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
     if ((typedPrompt.isEmpty && imageBytes == null) || _aiLoading) return;
 
     final prompt = typedPrompt.isEmpty
-        ? 'Please read the attached question, solve it, and explain the answer step by step.'
+        ? 'Please read the attached question and provide a clear solution step by step.'
         : typedPrompt;
 
     if (presetPrompt == null) {
@@ -609,12 +681,11 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
 
     try {
       final ai = GeminiAiService();
-      final response = await ai.solveOrExplain(
+      final response = await ai.solve(
         prompt: prompt,
         currentExpression: _expression,
         currentResult: _result,
         angleUnit: _angleUnit,
-        modelMode: _aiModelMode,
         imageBytes: imageBytes,
         imageMimeType: _pendingImageMimeType ?? 'image/jpeg',
       );
@@ -1020,6 +1091,11 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Algebraic equation solver',
+            onPressed: _showEquationSolver,
+            icon: const Icon(Icons.functions),
+          ),
+          IconButton(
             tooltip: 'Graph plotter',
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const GraphPlotScreen()),
@@ -1402,23 +1478,12 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
             children: [
               const Icon(Icons.auto_awesome, size: 18, color: Color(0xFF93C5FD)),
               const SizedBox(width: 8),
-              const Text('AI model', style: TextStyle(color: Colors.white70)),
-              const Spacer(),
-              DropdownButton<String>(
-                value: _aiModelMode,
-                dropdownColor: const Color(0xFF171C28),
-                underline: const SizedBox.shrink(),
-                items: const [
-                  DropdownMenuItem(value: 'auto', child: Text('Auto')),
-                  DropdownMenuItem(value: 'gemini-3.1-flash-lite', child: Text('Gemini 3.1 Flash-Lite')),
-                  DropdownMenuItem(value: 'gemini-3.5-flash', child: Text('Gemini 3.5 Flash')),
-                ],
-                onChanged: _aiLoading
-                    ? null
-                    : (value) {
-                        if (value != null) setState(() => _aiModelMode = value);
-                      },
+              const Text(
+                'AI assistant',
+                style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600),
               ),
+              const Spacer(),
+              const Icon(Icons.lock_outline, size: 16, color: Colors.white38),
             ],
           ),
         ),
@@ -1428,10 +1493,6 @@ class _CalculatorHomePageState extends State<CalculatorHomePage> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              _aiChip('Explain current', () {
-                final expr = _expression.isEmpty ? _result : _expression;
-                _sendAiPrompt('Explain step-by-step: $expr');
-              }),
               _aiChip('Compound interest', () {
                 _sendAiPrompt(
                   'Calculate compound interest on \$5000 at 6.5% compounded monthly for 8 years',
