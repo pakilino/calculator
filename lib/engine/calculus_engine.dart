@@ -34,7 +34,7 @@ class CalculusEngine {
     double antiderivative(double x) {
       var total = 0.0;
       for (final entry in polynomial.terms.entries) {
-        total += entry.value * math.pow(x, entry.key + 1) / (entry.key + 1);
+        total += entry.value * math.pow(x, entry.key + 1).toDouble() / (entry.key + 1);
       }
       return total;
     }
