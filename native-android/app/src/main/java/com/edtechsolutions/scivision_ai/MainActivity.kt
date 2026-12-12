@@ -206,14 +206,14 @@ private fun CalculatorScreen(context: Context) {
         if (uri != null) runCatching {
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
         }.onSuccess { bytes ->
-            if (bytes != null) { pendingImage = bytes; pendingImageName = "Selected image"; pendingMime = "image/jpeg"; showAi = true }
+            if (bytes != null) { pendingImage = prepareImage(bytes); pendingImageName = "Selected image"; pendingMime = "image/jpeg"; showAi = true }
         }.onFailure { error = "Could not open image: ${it.message}" }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap: Bitmap? ->
         if (bitmap != null) {
             val stream = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.JPEG, 82, stream)
-            pendingImage = stream.toByteArray(); pendingImageName = "Camera photo"; pendingMime = "image/jpeg"; showAi = true
+            pendingImage = prepareImage(stream.toByteArray()); pendingImageName = "Camera photo"; pendingMime = "image/jpeg"; showAi = true
         }
     }
 
@@ -347,8 +347,10 @@ private fun CalculatorScreen(context: Context) {
                                     "×" -> append("*")
                                     "−" -> append("-")
                                     "π" -> append("pi")
-                                    "10^x" -> append(if(second) "10^" else "log(")
-                                    "e^x" -> append(if(second) "exp(" else "ln(")
+                                    "10^x" -> append("10^")
+                                    "log" -> append("log(")
+                                    "e^x" -> append("exp(")
+                                    "ln" -> append("ln(")
                                     else -> append(key)
                                 }
                             }
@@ -495,4 +497,17 @@ private fun GraphScreen(engine: ScientificMathEngine, onBack: () -> Unit) {
         }
         Text("Showing x from -10 to 10. Use powers (^), brackets, and supported calculator functions.", color=Color.White.copy(alpha=.5f), fontSize=11.sp, textAlign=TextAlign.Center, modifier=Modifier.fillMaxWidth().padding(top=10.dp))
     }
+}
+
+private fun prepareImage(bytes: ByteArray): ByteArray {
+    val source = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
+    val scaled = if (source.width > 1600) {
+        val height = (source.height * (1600.0 / source.width)).roundToInt().coerceAtLeast(1)
+        Bitmap.createScaledBitmap(source, 1600, height, true)
+    } else source
+    val output = ByteArrayOutputStream()
+    scaled.compress(Bitmap.CompressFormat.JPEG, 75, output)
+    if (scaled !== source) scaled.recycle()
+    source.recycle()
+    return output.toByteArray()
 }
