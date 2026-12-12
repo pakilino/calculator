@@ -140,7 +140,7 @@ class _PolynomialParser {
       throw const FormatException('Variable must be one letter');
     }
     final compact = input.replaceAll(' ', '');
-    final raw = RegExp(r'(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[A-Za-z]+|[()+\\-*/^]')
+    final raw = RegExp(r'(?:\d+(?:\.\d*)?|\.\d+)|[A-Za-z]+|[()+\-*/^]')
         .allMatches(compact)
         .map((match) => match.group(0)!)
         .toList();
