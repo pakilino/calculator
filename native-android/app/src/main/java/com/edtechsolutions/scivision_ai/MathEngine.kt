@@ -173,7 +173,7 @@ class ScientificMathEngine {
             if (tok.type == Type.NUMBER) { pos++; return tok.value.toDouble() }
             if (tok.type == Type.LPAREN) {
                 pos++; val v = addSub()
-                if (cur?.type != Type.RPAREN) throw MathEvaluationException("Missing closing parenthesis ")\"")
+                if (cur?.type != Type.RPAREN) throw MathEvaluationException("Missing closing parenthesis )")
                 pos++; return v
             }
             if (tok.type == Type.IDENT) {
@@ -197,7 +197,7 @@ class ScientificMathEngine {
                     args += addSub()
                     while (cur?.type == Type.COMMA) { pos++; args += addSub() }
                 }
-                if (cur?.type != Type.RPAREN) throw MathEvaluationException("Missing ")\" in ${tok.value}(...)")
+                if (cur?.type != Type.RPAREN) throw MathEvaluationException("Missing ) in ${tok.value}(...)")
                 pos++
                 return fn(tok.value, args)
             }
