@@ -646,8 +646,16 @@ class _Parser {
         requireArgs(1);
         return args[0].ceilToDouble();
       case 'round':
-        requireArgs(1);
-        return args[0].roundToDouble();
+        if (args.length == 1) return args[0].roundToDouble();
+        if (args.length == 2) {
+          final places = args[1].round();
+          if (args[1] != places.toDouble() || places < 0 || places > 10) {
+            throw const MathEvaluationException('round decimal places must be an integer from 0 to 10');
+          }
+          final factor = math.pow(10, places).toDouble();
+          return (args[0] * factor).roundToDouble() / factor;
+        }
+        throw MathEvaluationException('Function "round" expects 1 or 2 arguments, got ${args.length}');
 
       // Combinatorics & Number Theory
       case 'ncr':
