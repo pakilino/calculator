@@ -1,0 +1,55 @@
+name: Build SciVision AI Native Kotlin APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ scivision-kotlin-port ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Assemble native release APK
+        working-directory: native-android
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Align and sign one universal APK
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          APK="native-android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED="native-android/app/build/outputs/apk/release/app-release-aligned.apk"
+          SIGNED="native-android/app/build/outputs/apk/release/scivision-ai-kotlin.apk"
+          test -s "$APK"
+          "$BUILD_TOOLS/zipalign" -f -v 4 "$APK" "$ALIGNED"
+          KEYSTORE="$RUNNER_TEMP/scivision-debug.keystore"
+          keytool -genkeypair -noprompt -keystore "$KEYSTORE" -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true \
+            --v2-signing-enabled true --out "$SIGNED" "$ALIGNED"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$SIGNED"
+          "$BUILD_TOOLS/apksigner" verify --verbose "$SIGNED"
+          "$BUILD_TOOLS/aapt" dump badging "$SIGNED" | tee /tmp/scivision-badging.txt | head -n 8
+          grep -q "package: name='com.edtechsolutions.scivision_ai'" /tmp/scivision-badging.txt
+          echo "APK_SIZE=$(stat -c%s "$SIGNED")" >> "$GITHUB_ENV"
+      - name: Upload single Kotlin APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: scivision-ai-kotlin-universal-apk
+          path: native-android/app/build/outputs/apk/release/scivision-ai-kotlin.apk
+          if-no-files-found: error
