@@ -235,8 +235,22 @@ private fun CalculatorScreen(context: Context) {
             TextButton(onClick = { showAi = !showAi }) { Text(if (showAi) "Keypad" else "AI Math") }
         }
         Column(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.End) {
-            Text(expression.ifEmpty { "0" }, color = Color.White.copy(alpha=.78f), fontSize = 22.sp,
-                fontFamily = FontFamily.Monospace, maxLines = 2, modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), textAlign = TextAlign.End)
+            BasicTextField(
+                value = expression,
+                onValueChange = { expression = it; error = null; updatePreview() },
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = if (expression.isEmpty()) Color.White.copy(alpha=.38f) else Color.White.copy(alpha=.78f),
+                    fontSize = 22.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.End
+                ),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { evaluate() }),
+                decorationBox = { inner ->
+                    if (expression.isEmpty()) Text("0", color=Color.White.copy(alpha=.38f), fontSize=22.sp, fontFamily=FontFamily.Monospace)
+                    inner()
+                }
+            )
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (error != null) TextButton(onClick = { sendAi("Why did \"$expression\" fail with error \"$error\", and how can I fix it?") }) { Text("Ask AI") }
