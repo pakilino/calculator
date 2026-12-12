@@ -39,7 +39,6 @@ void main() {
       );
     });
   });
-}
 
   group('Algebraic equation solver', () {
     final calculus = CalculusEngine();
@@ -67,3 +66,5 @@ void main() {
       );
     });
   });
+
+}
