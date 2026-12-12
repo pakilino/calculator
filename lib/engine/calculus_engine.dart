@@ -71,7 +71,7 @@ class CalculusEngine {
     if ((value - value.roundToDouble()).abs() < 1e-10) {
       return value.round().toString();
     }
-    return value.toStringAsPrecision(8).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\\.$'), '');
+    return value.toStringAsPrecision(8).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
   }
 }
 
