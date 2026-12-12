@@ -53,7 +53,7 @@ class CalculusEngine {
     final right = _PolynomialParser(parts[1], variable).parse();
     final difference = left - right;
     final terms = difference.terms;
-    final degree = terms.keys.fold<int>(0, (current, power) => math.max(current, power));
+    final degree = terms.keys.fold<int>(0, (current, power) => power > current ? power : current);
     final a = terms[2] ?? 0.0;
     final b = terms[1] ?? 0.0;
     final c = terms[0] ?? 0.0;
