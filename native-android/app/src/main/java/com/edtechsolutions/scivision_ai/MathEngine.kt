@@ -125,7 +125,7 @@ class ScientificMathEngine {
         }
         private fun addSub(): Double {
             var x = mulDiv()
-            while (cur?.type == Type.OP && cur?.value in setOf("+","-")) {
+            while (cur?.type == Type.OP && (cur?.value == "+" || cur?.value == "-")) {
                 val op = t[pos++].value; val y = mulDiv()
                 x = if (op == "+") x + y else x - y
             }
@@ -133,7 +133,7 @@ class ScientificMathEngine {
         }
         private fun mulDiv(): Double {
             var x = unary()
-            while (cur?.type == Type.OP && cur?.value in setOf("*","/","mod")) {
+            while (cur?.type == Type.OP && (cur?.value == "*" || cur?.value == "/" || cur?.value == "mod")) {
                 val op = t[pos++].value; val y = unary()
                 x = when (op) {
                     "*" -> x * y
@@ -162,7 +162,7 @@ class ScientificMathEngine {
         }
         private fun postfix(): Double {
             var v = primary()
-            while (cur?.type == Type.OP && cur?.value in setOf("!","%")) {
+            while (cur?.type == Type.OP && (cur?.value == "!" || cur?.value == "%")) {
                 val op = t[pos++].value
                 v = if (op == "!") factorial(v) else v / 100.0
             }
